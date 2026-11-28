@@ -155,6 +155,7 @@ async function selectProject(id, fileId) {
   await flushDraft();
   const p = await pjFull(id, true);
   PJ.cur = p;
+  if (typeof questHit === 'function') questHit('project:open');
   PJ.sel = fileId || 0;
   PJ.draft = null;
   PG.needFit = true;

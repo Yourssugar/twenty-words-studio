@@ -613,6 +613,7 @@ function onClick(e) {
 
 function openBranch(id) {
   B.open = id;
+  if (typeof questHit === 'function') questHit('home:branch');
   B.topic = null;
   hideTip();
   renderDrawer();

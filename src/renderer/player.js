@@ -385,6 +385,7 @@ function togglePlayerPanel() {
 async function openPlayerPanel() {
   const pop = $('player-pop');
   pop.hidden = false;
+  if (typeof questHit === 'function') questHit('player:open');
   const r = $('player').getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(window.innerWidth - 432, r.left)) + 'px';
   if (PL.source !== 'ambient' && !PL.tracks.length) {

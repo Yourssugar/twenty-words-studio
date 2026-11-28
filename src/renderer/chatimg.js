@@ -225,6 +225,7 @@ async function sendWithImages(room, text, attacher) {
       return false;
     }
     attacher.clear();
+    if (typeof questHit === 'function') questHit('chat:sent');
     return true;
   } catch (err) {
     toast(errText(err.code));

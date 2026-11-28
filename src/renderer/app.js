@@ -248,7 +248,7 @@ async function showAuth() {
   $('app').hidden = true;
   $('tb-today').hidden = true;
   $('tb-focus').hidden = true;
-  $('tb-core').hidden = true;
+  if (typeof closeYuna === 'function') closeYuna();
   if (typeof CR !== 'undefined') {
     if (CR.mem) coreSave();
     CR.mem = null;
@@ -349,7 +349,6 @@ async function afterRules() {
   if (typeof drawFocusButton === 'function') drawFocusButton();
   if (typeof bugsStart === 'function') bugsStart();
   checkServerVersion();
-  $('tb-core').hidden = false;
   if (typeof coreStart === 'function') coreStart();
   if (typeof maybeShowToday === 'function') maybeShowToday();
   setTimeout(() => typeof checkMilestones === 'function' && checkMilestones(), 4000);
@@ -377,6 +376,10 @@ function setView(view) {
   if (view === 'home' && typeof openHome === 'function') openHome();
   if (typeof drawHubBack === 'function') drawHubBack();
   if (typeof coreOnView === 'function') coreOnView();
+  if (typeof questHit === 'function') {
+    questHit('view:' + view);
+    questDraw();
+  }
   if (view === 'tools' && typeof openTools === 'function') openTools();
   if (view === 'admin') loadAdmin();
   if (view === 'profile') renderProfile();
@@ -507,6 +510,9 @@ studio.chat.onEvent((ev) => {
       break;
     case 'materials':
       if (typeof onMaterialsEvent === 'function') onMaterialsEvent(ev);
+      break;
+    case 'kb':
+      if (typeof onKBEvent === 'function') onKBEvent();
       break;
     case 'presence': {
       const u = S.users.get(ev.user);
@@ -1209,6 +1215,7 @@ $('prof-save').addEventListener('click', async () => {
     S.me = { ...S.me, ...u };
     renderMeBadge();
     toast('Сохранено');
+    if (typeof questHit === 'function') questHit('profile:save');
   } catch (err) {
     toast(errText(err.code));
   }
@@ -1235,6 +1242,7 @@ function renderThemes(current) {
       applyTheme(o.id);
       await call(studio.settings.set({ theme: o.id }));
       renderThemes(o.id);
+      if (typeof questHit === 'function') questHit('look:theme');
     } },
       h('span', { class: 'theme-thumb', style: `--tb:${t.bg ? `url("../assets/themes/${t.thumb || t.bg}.webp")` : 'none'};--tc:${t.vars['--accent']};--tg:${t.vars['--bg']}` }),
       h('span', { class: 'theme-name', text: o.name }),

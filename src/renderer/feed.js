@@ -84,18 +84,18 @@ function renderFeed() {
   box.hidden = S.view !== 'home' || !!B.open || !!B.topic;
   box.classList.toggle('is-narrow', false);
   if (!feedOpenSetting()) {
-    box.append(h('div', { class: 'feed-tabs' }, h('button', { class: 'feed-tab', type: 'button', text: 'Лента команды', onclick: () => setFeedOpen(true) }), focusEntry()));
+    box.append(h('div', { class: 'feed-tabs' }, h('button', { class: 'feed-tab', type: 'button', text: 'Лента команды', onclick: () => setFeedOpen(true) }), focusEntry(), yunaEntry()));
     return;
   }
   if (!vis) {
     // Окно узкое для ленты: остаётся только кнопка фокуса.
     box.classList.add('is-narrow');
-    box.append(h('div', { class: 'feed-tabs' }, focusEntry()));
+    box.append(h('div', { class: 'feed-tabs' }, focusEntry(), yunaEntry()));
     return;
   }
+  box.append(h('div', { class: 'feed-acts' }, focusEntry(), yunaEntry()));
   box.append(h('header', { class: 'feed-head' },
     h('span', { text: 'Лента команды' }),
-    focusEntry(),
     h('button', { class: 'feed-x', type: 'button', title: 'Свернуть ленту', text: 'скрыть', onclick: () => setFeedOpen(false) }),
   ));
   const list = h('div', { class: 'feed-list' });

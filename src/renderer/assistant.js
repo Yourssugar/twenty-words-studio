@@ -471,6 +471,7 @@ $('ai-composer').addEventListener('submit', async (e) => {
       AI.attach = [];
       renderBar();
       renderNotes();
+      if (typeof questHit === 'function') questHit('assistant:sent');
     }
     if (final && final.t === 'error') {
       if (final.code === 'cancelled') {

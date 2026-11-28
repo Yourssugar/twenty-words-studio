@@ -185,6 +185,12 @@ contextBridge.exposeInMainWorld('studio', {
     save: (mem) => call('core:save', { mem }),
     forget: () => call('core:forget'),
   },
+  kb: {
+    list: () => call('kb:list'),
+    add: (a) => call('kb:add', a),
+    edit: (id, a) => call('kb:edit', { id, ...a }),
+    remove: (id) => call('kb:delete', { id }),
+  },
   materials: {
     overview: () => call('mat:overview'),
     files: (project) => call('mat:files', { project }),

@@ -32,7 +32,7 @@ let browser = null;
 let materials = null;
 let core = null;
 let radio = null;
-const MIN_SERVER = '0.9.4'; // сервер, который нужен этой версии приложения
+const MIN_SERVER = '0.9.5'; // сервер, который нужен этой версии приложения
 const names = new Map(); // id -> имя, для текста уведомлений
 const aiStreams = new Map(); // чат ассистента -> AbortController текущего ответа
 let myId = 0;
@@ -648,6 +648,11 @@ function registerIpc() {
     return core.save(JSON.parse(text));
   });
   handle('core:forget', () => core.forget());
+  // Статьи студии в подсказках Юны: читают все, пишут основатели
+  handle('kb:list', () => client.request('GET', '/api/kb'));
+  handle('kb:add', (a) => client.request('POST', '/api/kb', { section: str(a.section, 40), title: str(a.title, 120), body: str(a.body, 20000) }));
+  handle('kb:edit', (a) => client.request('PATCH', '/api/kb/' + need(a.id), { section: str(a.section, 40), title: str(a.title, 120), body: str(a.body, 20000) }));
+  handle('kb:delete', (a) => client.request('DELETE', '/api/kb/' + need(a.id)));
   handle('api:users', () => client.request('GET', '/api/users'));
   handle('api:rooms', () => client.request('GET', '/api/rooms'));
   handle('api:messages', (a) => {

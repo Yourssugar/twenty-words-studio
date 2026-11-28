@@ -363,6 +363,7 @@ function composeCore() {
 function coreCanShow() {
   if (!CR.mem || !S.me || coreMode() === 'off') return false;
   if (S.view !== 'home' || FO.on || CR.card) return false;
+  if (typeof questActive === 'function' && questActive()) return false; // идёт обучение: Юна уже на экране
   if (document.visibilityState !== 'visible') return false;
   if (!$('modal').hidden || (typeof B !== 'undefined' && (B.open || B.topic))) return false;
   const today = $('today');
@@ -379,6 +380,11 @@ setInterval(() => {
   if (!(CR.mem.me && CR.mem.me.name) && !CR.meetAsked) {
     CR.meetAsked = true;
     showMeet();
+    return;
+  }
+  if (typeof questShouldOffer === 'function' && questShouldOffer()) {
+    coreSchedule();
+    questOffer();
     return;
   }
   const msg = composeCore();
@@ -468,6 +474,8 @@ function showMeet() {
       showCoreCard({ parts: [p.text], action: null, offable: null, mood: moodOf(CORE_BOSS.test(n) ? 'meet_boss' : 'meet_done') });
     }
     coreSchedule();
+    // Сразу после знакомства предложить обучение (если его ещё не предлагали).
+    if (typeof questShouldOffer === 'function' && questShouldOffer()) CR.nextAt = Date.now() + 20000;
   };
   name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') save();
@@ -511,7 +519,12 @@ function renderCoreSettings() {
     h('div', { class: 'row between' },
       h('span', { class: 'small', text: me.name ? 'Обращается к вам: ' + me.name + (me.gender === 'f' ? ' (ж)' : ' (м)') : 'Ещё не познакомились' }),
       h('button', { class: 'btn btn-s', type: 'button', text: me.name ? 'Изменить' : 'Познакомиться', onclick: () => { setView('home'); CR.meetAsked = true; setTimeout(showMeet, 300); } })),
-    h('p', { class: 'muted small', text: 'Что Юна помнит: заходы, сколько минут в каждом разделе, серию дней, фокус-сессии, любимую модель ассистента и токены, какой источник музыки чаще. Что не помнит никогда: браузер, тексты чатов, ассистента и отчётов, с кем вы переписываетесь, имена файлов. Память хранится на сервере, зашифрованная вашим паролем: ни сервер, ни основатели её не прочитают. Если пароль сбросят, память начнётся заново.' }),
+    h('div', { class: 'row between wrap gap-s' },
+      h('span', { class: 'small', text: typeof questSummary === 'function' ? questSummary() : '' }),
+      h('div', { class: 'row gap-s' },
+        h('button', { class: 'btn btn-s', type: 'button', text: 'Подсказки (F1)', onclick: () => openYuna('kb') }),
+        h('button', { class: 'btn btn-s', type: 'button', text: 'Обучение', onclick: () => openYuna('quest') }))),
+    h('p', { class: 'muted small', text: 'Что Юна помнит: заходы, сколько минут в каждом разделе, серию дней, фокус-сессии, любимую модель ассистента и токены, какой источник музыки чаще, пройденные шаги обучения. Что не помнит никогда: браузер, тексты чатов, ассистента и отчётов, с кем вы переписываетесь, имена файлов. Память хранится на сервере, зашифрованная вашим паролем: ни сервер, ни основатели её не прочитают. Если пароль сбросят, память начнётся заново.' }),
     h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Забыть всё', onclick: async () => {
       if (!(await modal({ title: 'Юна забудет всё?', body: 'Имя, счётчики и всё, что Юна показывала. Начнём знакомство заново.', ok: 'Забыть', danger: true }))) return;
       try {

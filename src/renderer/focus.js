@@ -107,6 +107,7 @@ function toggleFocusPanel(anchor) {
     return;
   }
   pop.hidden = false;
+  if (typeof questHit === 'function') questHit('focus:panel');
   const r = (anchor || $('tb-focus')).getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(window.innerWidth - 340, r.left)) + 'px';
   pop.style.top = r.bottom + 6 + 'px';
