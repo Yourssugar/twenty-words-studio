@@ -246,12 +246,12 @@ function aiBubble(role, content, m, live, dur) {
   if (live) {
     // Пока нет текста, модель думает: показываем это и таймер, чтобы не казалось, что всё зависло.
     if (!content) body = h('div', { class: 'ai-thinking' }, h('span', { text: 'Думает' }), h('span', { class: 'ai-dots' }, h('i'), h('i'), h('i')));
-    const passed = fmtDur(Date.now() - AI.streaming.started);
-    meta = h('div', { class: 'ai-meta' }, h('span', { id: 'ai-live-timer', text: (content ? 'пишет ' : '') + passed }));
+    meta = h('div', { class: 'ai-meta' }, h('span', { id: 'ai-live-timer', text: liveLabel() }));
   } else if (m && !mine) {
     const keep = h('button', { class: 'mini', type: 'button', text: 'в черновики', title: 'Сохранить весь ответ файлом .md в Черновики' });
     keep.addEventListener('click', () => saveToDrafts('md', content, keep));
     meta = h('div', { class: 'ai-meta row gap-s' },
+      typeof sayButton === 'function' ? sayButton('a' + m.id, content) : null,
       m.tokensIn || m.tokensOut ? h('span', { title: 'Вход ' + fmtTokens(m.tokensIn || 0) + ', ответ ' + fmtTokens(m.tokensOut || 0) + (m.tokensThink ? ', из него размышление ' + fmtTokens(m.tokensThink) : ''), text: `${fmtTokens(m.tokensIn + m.tokensOut)} токенов` + (m.tokensThink ? `, размышление ${fmtTokens(m.tokensThink)}` : '') }) : null,
       dur > 0 ? h('span', { text: 'ответ за ' + fmtDur(dur) }) : null,
       keep);
@@ -259,12 +259,14 @@ function aiBubble(role, content, m, live, dur) {
   const attach = m && m.attach && m.attach.length
     ? h('div', { class: 'ai-attached' }, ...m.attach.map((a) => h('span', { class: 'chip', title: a.body.slice(0, 400), text: 'приложено: ' + a.title })))
     : null;
-  return h('div', { class: 'ai-msg ' + (mine ? 'is-user' : 'is-ai') + (live ? ' is-live' : '') },
+  const row = h('div', { class: 'ai-msg ' + (mine ? 'is-user' : 'is-ai') + (live ? ' is-live' : '') },
     h('div', { class: 'ai-who', text: mine ? (S.me ? S.me.name : 'Вы') : 'Ассистент' }),
     content || live ? body : null,
     attach,
     meta,
   );
+  if (m && !mine && !live && typeof sayWatch === 'function') sayWatch(row, 'a' + m.id);
+  return row;
 }
 
 function renderQuota() {
@@ -436,6 +438,16 @@ aiText.addEventListener('keydown', (e) => {
   }
 });
 
+// Подпись под ответом, который ещё пишется. После обрыва связи сервер дописывает ответ сам,
+// а приложение забирает его, когда сеть вернётся.
+function liveLabel() {
+  const st = AI.streaming;
+  const passed = fmtDur(Date.now() - st.started);
+  if (st.link === 'lost') return 'нет связи, ответ допишется на сервере ' + passed;
+  if (st.link === 'waiting') return 'связь вернулась, ждём ответ ' + passed;
+  return (st.text ? 'пишет ' : '') + passed;
+}
+
 function setStreaming(on) {
   $('ai-send').hidden = on;
   $('ai-stop').hidden = !on;
@@ -458,7 +470,7 @@ $('ai-composer').addEventListener('submit', async (e) => {
   AI.streaming = { chatId, text: '', started: Date.now() };
   const tick = setInterval(() => {
     const el = document.getElementById('ai-live-timer');
-    if (el && AI.streaming) el.textContent = (AI.streaming.text ? 'пишет ' : '') + fmtDur(Date.now() - AI.streaming.started);
+    if (el && AI.streaming) el.textContent = liveLabel();
   }, 1000);
   aiText.value = '';
   aiText.style.height = 'auto';
@@ -515,8 +527,12 @@ studio.ai.onEvent((ev) => {
     case 'delta':
       if (AI.streaming && AI.streaming.chatId === ev.chatId) AI.streaming.text += ev.text;
       break;
+    case 'lost':
+    case 'waiting':
+      if (AI.streaming && AI.streaming.chatId === ev.chatId) AI.streaming.link = ev.t;
+      break;
     case 'done': {
-      if (own) AI.messages.push(ev.message);
+      if (own && !AI.messages.some((m) => m.id === ev.message.id)) AI.messages.push(ev.message);
       // Core помнит только модель и число токенов, не текст.
       if (typeof coreCount === 'function' && ev.message) {
         const model = ev.message.model || (AI.chat && AI.chat.model) || '';

@@ -773,7 +773,9 @@ function topicComposer(cardId) {
   const imgBtn = h('button', { class: 'btn btn-ico', type: 'button', title: 'Картинка: кнопкой, Ctrl+V или перетащить сюда' });
   const strip = h('div', { class: 'att-strip', hidden: true });
   const attach = new Attacher(strip);
-  const form = h('form', { class: 'composer topic-composer', id: 'topic-form', dataset: { card: String(cardId) } }, imgBtn, ta, proj, h('button', { class: 'btn btn-accent', type: 'submit', text: 'Отправить' }));
+  const form = h('form', { class: 'composer topic-composer', id: 'topic-form', dataset: { card: String(cardId) } }, imgBtn, ta, proj,
+    typeof micButton === 'function' ? micButton(ta) : null,
+    h('button', { class: 'btn btn-accent', type: 'submit', text: 'Отправить' }));
   bindAttach({ input: ta, dropZone: form, button: imgBtn, attacher: attach, allowed: () => true });
   form.prepend(strip);
   const size = () => {
@@ -822,6 +824,7 @@ function renderTopicLog(stick) {
     log.append(topicMessage(m, compact));
     prev = m;
   }
+  if (B.topic) log.append(...pendingRows('card:' + B.topic, 30));
   if (stick || nearBottom) log.scrollTop = log.scrollHeight;
 }
 
@@ -838,8 +841,11 @@ function topicMessage(m, compact) {
   if (imgs) body.append(imgs);
   if (m.snap && typeof snapCard === 'function') body.append(snapCard(m.snap));
   row.append(body);
-  if (mine || canDelete) {
+  const say = !mine && m.text && typeof sayButton === 'function';
+  if (say) sayWatch(row, 'm' + m.id);
+  if (mine || canDelete || say) {
     row.append(h('div', { class: 'msg-actions' },
+      say ? sayButton('m' + m.id, (u.name ? u.name + ': ' : '') + m.text) : null,
       mine ? h('button', { class: 'mini', text: 'изменить', onclick: () => editTopicMessage(m) }) : null,
       canDelete ? h('button', { class: 'mini', text: 'удалить', onclick: () => deleteMessage(m) }) : null,
     ));

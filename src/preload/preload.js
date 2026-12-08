@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld('studio', {
     remove: (id) => call('board:delete', { id }),
     branch: (id, title, note) => call('admin:branch', { id, title, note }),
   },
+  voice: {
+    transcribe: (id, audio, type) => call('voice:transcribe', { id, audio, type }),
+    onState: on('voice:state'),
+  },
   ai: {
     models: () => call('ai:models'),
     chats: () => call('ai:chats'),

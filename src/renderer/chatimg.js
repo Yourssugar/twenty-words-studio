@@ -212,18 +212,108 @@ function bindAttach({ input, dropZone, button, attacher, allowed }) {
   });
 }
 
-// Отправка сообщения с картинками: загрузить, потом отправить. true, если ушло.
+// Сообщения, которые ещё не подтвердил сервер: cid -> { cid, room, text, images, ts, failed }.
+// Без связи они ждут в очереди приложения и уходят сами, когда сеть вернётся;
+// в переписке видны внизу с пометкой "отправляется".
+const CHAT_PENDING = new Map();
+
+const newCid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+// Перерисовать переписку, где показано это сообщение.
+function redrawRoom(room) {
+  if (room.startsWith('card:')) {
+    if (typeof renderTopicLog === 'function') renderTopicLog(true);
+  } else if (room.startsWith('ticket:')) {
+    if (typeof renderTicketLog === 'function') renderTicketLog(true);
+  } else if (typeof S !== 'undefined' && room === S.room && typeof renderLog === 'function') {
+    renderLog({ stick: true });
+  }
+}
+
+// Строки для конца переписки: свои сообщения, которые ещё в пути.
+function pendingRows(room, size = 36) {
+  const rows = [];
+  for (const p of CHAT_PENDING.values()) {
+    if (p.room !== room) continue;
+    const row = h('div', { class: 'msg mine is-pending' + (p.failed ? ' is-failed' : '') });
+    row.append(avatar(S.me, size));
+    const body = h('div', { class: 'msg-body' });
+    const note = p.failed ? 'не отправлено: ' + errText(p.failed) : 'отправляется...';
+    body.append(h('div', { class: 'msg-head' }, h('span', { class: 'msg-name', text: S.me.name }), h('span', { class: 'msg-time', text: note })));
+    if (p.text) body.append(h('div', { class: 'msg-text' }, linkify(p.text)));
+    if (p.images && p.images.length) body.append(h('div', { class: 'muted small', text: 'картинок: ' + p.images.length }));
+    if (p.failed) {
+      body.append(
+        h('div', { class: 'pending-actions' },
+          h('button', { class: 'mini', type: 'button', text: 'ещё раз', onclick: () => resendPending(p.cid) }),
+          h('button', { class: 'mini', type: 'button', text: 'убрать', onclick: () => dropPending(p.cid) }),
+        ),
+      );
+    }
+    row.append(body);
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function resendPending(cid) {
+  const p = CHAT_PENDING.get(cid);
+  if (!p) return;
+  p.failed = '';
+  redrawRoom(p.room);
+  const ok = await call(studio.chat.send({ t: 'send', room: p.room, text: p.text, images: p.images, cid })).catch(() => false);
+  if (!ok) {
+    p.failed = 'network';
+    redrawRoom(p.room);
+  }
+}
+
+function dropPending(cid) {
+  const p = CHAT_PENDING.get(cid);
+  if (!p) return;
+  CHAT_PENDING.delete(cid);
+  redrawRoom(p.room);
+}
+
+// chatimg.js подключён раньше app.js, home.js и bugs.js: этот обработчик срабатывает первым,
+// и к их перерисовке "отправляется" уже убрано.
+studio.chat.onEvent((ev) => {
+  let cid = '';
+  if (ev.t === 'msg' && ev.m && ev.m.cid) cid = ev.m.cid;
+  else if (ev.t === 'ack') cid = ev.cid;
+  if (cid) {
+    const p = CHAT_PENDING.get(cid);
+    if (p) {
+      CHAT_PENDING.delete(cid);
+      if (ev.t === 'ack') redrawRoom(p.room);
+    }
+    return;
+  }
+  if (ev.t === 'unsent') {
+    const p = CHAT_PENDING.get(ev.cid);
+    if (!p) return;
+    p.failed = ev.code || 'server';
+    redrawRoom(p.room);
+  }
+});
+
+// Отправка сообщения с картинками: загрузить, потом отправить. true, если сообщение принято
+// в отправку. Без связи оно ждёт в очереди и уйдёт само, поэтому поле ввода можно очищать.
 async function sendWithImages(room, text, attacher) {
   if (!text && !attacher.count) return false;
   if (attacher.busy) return false;
   attacher.busy = true;
   try {
     const images = attacher.count ? await attacher.upload(room) : undefined;
-    const ok = await call(studio.chat.send({ t: 'send', room, text, images, cid: Math.random().toString(36).slice(2, 10) }));
+    const cid = newCid();
+    CHAT_PENDING.set(cid, { cid, room, text, images, ts: Date.now(), failed: '' });
+    const ok = await call(studio.chat.send({ t: 'send', room, text, images, cid }));
     if (!ok) {
-      toast('Нет связи с сервером. Сообщение не отправлено.');
+      CHAT_PENDING.delete(cid);
+      toast('Слишком много неотправленных сообщений. Подождите, пока вернётся связь.');
       return false;
     }
+    redrawRoom(room);
     attacher.clear();
     if (typeof questHit === 'function') questHit('chat:sent');
     return true;

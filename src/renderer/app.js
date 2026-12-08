@@ -48,6 +48,12 @@ const ERRORS = {
   weak_password: 'Пароль должен быть от 10 до 128 символов.',
   blocked: 'Аккаунт заблокирован. Обратитесь к админу.',
   network: 'Сервер не отвечает. Проверьте адрес сервера и интернет.',
+  stalled: 'Связь пропала посреди ответа.',
+  no_answer: 'Ответ не пришёл. Попробуйте ещё раз.',
+  voice_unavailable: 'Голосовой ввод на сервере выключен.',
+  voice_timeout: 'Сервер слишком долго распознавал запись. Попробуйте покороче.',
+  voice_failed: 'Не удалось распознать запись.',
+  bad_audio: 'Запись не подошла. Попробуйте ещё раз.',
   timeout: 'Сервер не ответил вовремя.',
   bad_server_url: 'Адрес сервера должен начинаться с https://. http можно только для 127.0.0.1.',
   admin_only: 'Нет прав.',
@@ -399,8 +405,11 @@ function setStatus(status) {
   S.status = status;
   const el = $('conn');
   el.dataset.state = status;
-  el.querySelector('span').textContent = { online: 'в сети', connecting: 'подключение...', offline: 'нет связи' }[status] || status;
+  el.querySelector('span').textContent = { online: 'в сети', connecting: 'подключение...', reconnecting: 'нет связи, переподключаюсь...', offline: 'нет связи' }[status] || status;
 }
+
+// Система сообщила, что сеть вернулась: не ждём паузы переподключения.
+window.addEventListener('online', () => S.me && studio.chat.connect());
 
 studio.chat.onStatus(setStatus);
 studio.auth.onSignedOut(() => {
@@ -441,6 +450,7 @@ studio.chat.onEvent((ev) => {
       if (typeof coreStart === 'function') coreStart(); // Юна ждала, пока станет известно, кто вошёл
       if (!S.rooms.has(S.room) && !S.room.startsWith('dm:')) S.room = 'work';
       openRoom(S.room);
+      if (typeof ticketsReconnected === 'function') ticketsReconnected();
       if (S.view === 'admin') loadAdmin();
       break;
 
@@ -817,6 +827,7 @@ function renderLog({ stick = false } = {}) {
     log.append(renderMessage(m, compact));
     prev = m;
   }
+  log.append(...pendingRows(S.room));
   if (stick || nearBottom) log.scrollTop = log.scrollHeight;
 }
 
@@ -857,9 +868,12 @@ function renderMessage(m, compact) {
     if (m.snap && typeof snapCard === 'function') body.append(snapCard(m.snap));
   }
   row.append(body);
-  if (S.editing !== m.id && (mine || canDelete)) {
+  const say = !mine && m.text && typeof sayButton === 'function';
+  if (say) sayWatch(row, 'm' + m.id);
+  if (S.editing !== m.id && (mine || canDelete || say)) {
     row.append(
       h('div', { class: 'msg-actions' },
+        say ? sayButton('m' + m.id, (S.users.get(m.user) ? S.users.get(m.user).name + ': ' : '') + m.text) : null,
         mine ? h('button', { class: 'mini', title: 'Изменить', text: 'изменить', onclick: () => { S.editing = m.id; renderLog(); } }) : null,
         canDelete ? h('button', { class: 'mini', title: 'Удалить', text: 'удалить', onclick: () => deleteMessage(m) }) : null,
       ),

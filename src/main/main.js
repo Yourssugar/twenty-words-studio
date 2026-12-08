@@ -2,7 +2,7 @@
 // Интерфейс работает в песочнице и в сеть не ходит: все запросы к серверу
 // делает этот процесс, а интерфейс вызывает только функции из preload.js.
 
-const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -343,6 +343,8 @@ function setupClient() {
     device: `Studio ${app.getVersion()} / ${os.hostname()}`,
   });
   client.on('status', (s) => send('chat:status', s));
+  // После сна или блокировки сеть почти всегда уже другая: проверяем связь сразу.
+  for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => client.nudge());
   client.on('signedOut', () => send('auth:signedOut'));
   client.on('rulesRequired', () => send('rules:required'));
   client.on('event', (ev) => {
@@ -360,6 +362,64 @@ function setupClient() {
 }
 
 let doNotDisturb = false; // режим фокуса в интерфейсе: без уведомлений о сообщениях
+
+const wait = (ms, signal) =>
+  new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    if (signal) signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+  });
+
+/**
+ * Ответ ассистента после обрыва связи: сервер дописывает его сам, приложение
+ * спрашивает /messages, пока ответ не появится. started: вопрос из события start
+ * (если оно успело прийти), иначе ищем вопрос по тексту.
+ */
+async function recoverAnswer(chatId, started, text, signal) {
+  send('ai:event', { chatId, t: 'lost' });
+  const until = Date.now() + 11 * 60 * 1000; // сервер ждёт модель не дольше 10 минут
+  let delay = 2000;
+  let shown = !!started;
+  while (Date.now() < until) {
+    if (signal.aborted) return { t: 'error', code: 'cancelled' };
+    try {
+      const r = await client.request('GET', '/api/ai/chats/' + chatId + '/messages', undefined, { timeout: 20000 });
+      const msgs = r.messages || [];
+      let qi = -1;
+      if (started) qi = msgs.findIndex((m) => m.id === started.id);
+      else {
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          if (msgs[i].role === 'user' && String(msgs[i].content || '').trim() === text.trim()) {
+            qi = i;
+            break;
+          }
+        }
+      }
+      if (qi < 0) {
+        // Вопрос до сервера так и не дошёл.
+        if (!r.running) throw Object.assign(new Error('network'), { code: 'network', final: true });
+      } else {
+        if (!shown) {
+          send('ai:event', { chatId, t: 'start', user: msgs[qi] });
+          shown = true;
+        }
+        const answer = msgs.slice(qi + 1).find((m) => m.role === 'assistant');
+        if (answer) {
+          const done = { t: 'done', message: answer };
+          send('ai:event', { chatId, ...done });
+          return done;
+        }
+        if (!r.running) return { t: 'error', code: 'no_answer' };
+      }
+      send('ai:event', { chatId, t: 'waiting' }); // связь есть, ответ ещё пишется
+    } catch (err) {
+      if (err.final || (err.code !== 'network' && err.code !== 'timeout')) throw err;
+      send('ai:event', { chatId, t: 'lost' });
+    }
+    await wait(delay, signal);
+    delay = Math.min(delay * 1.5, 10000);
+  }
+  return { t: 'error', code: 'timeout' };
+}
 
 function maybeNotify(m) {
   if (m.user === myId || !getSettings().notifications || doNotDisturb) return;
@@ -528,7 +588,9 @@ function registerIpc() {
   handle('admin:rulesPublish', () => client.request('POST', '/api/admin/rules/publish'));
 
   handle('chat:connect', () => {
-    client.connect();
+    // Интерфейс зовёт это при запуске и когда система говорит, что сеть снова есть.
+    if (client.ws) client.nudge();
+    else client.connect();
     return client.status;
   });
   handle('chat:send', (a) => {
@@ -723,18 +785,47 @@ function registerIpc() {
     if (aiStreams.has(id)) throw Object.assign(new Error('busy'), { code: 'busy' });
     const ctrl = new AbortController();
     aiStreams.set(id, ctrl);
+    const text = str(a.text, 20000);
     let last = null;
+    let started = null; // вопрос, сохранённый на сервере (событие start)
     try {
-      await client.stream(path, { text: str(a.text, 20000), files: ids(a.files, 20), memo: a.memo === true }, (ev) => {
-        if (ev.t === 'done' || ev.t === 'error') last = ev;
-        send('ai:event', { chatId: id, ...ev });
-      }, ctrl.signal);
-      return last;
-    } catch (err) {
-      if (err.name === 'AbortError') return { t: 'error', code: 'cancelled' };
-      throw err;
+      try {
+        await client.stream(path, { text, files: ids(a.files, 20), memo: a.memo === true }, (ev) => {
+          if (ev.t === 'wait') return; // сервер на месте, модель ещё молчит
+          if (ev.t === 'start') started = ev.user;
+          if (ev.t === 'done' || ev.t === 'error') last = ev;
+          send('ai:event', { chatId: id, ...ev });
+        }, ctrl.signal);
+      } catch (err) {
+        if (err.name === 'AbortError') return { t: 'error', code: 'cancelled' };
+        if (err.code !== 'network' && err.code !== 'stalled') throw err;
+      }
+      if (last) return last;
+      // Связь оборвалась посреди ответа. Сервер его допишет и сохранит: забираем оттуда.
+      return await recoverAnswer(id, started, text, ctrl.signal);
     } finally {
       aiStreams.delete(id);
+    }
+  });
+  // Голосовой ввод: запись уходит на сервер, обратно текст. Нет связи: ждём и повторяем
+  // с тем же id, сервер не распознаёт одну запись дважды.
+  handle('voice:transcribe', async (a) => {
+    const id = /^[a-z0-9]{8,40}$/.test(String(a.id || '')) ? a.id : null;
+    const audio = a.audio instanceof Uint8Array ? Buffer.from(a.audio) : null;
+    if (!id || !audio || audio.length < 200 || audio.length > 2 * 1024 * 1024) throw Object.assign(new Error('bad_audio'), { code: 'bad_audio' });
+    const type = a.type === 'audio/ogg' ? 'audio/ogg' : 'audio/webm';
+    const until = Date.now() + 3 * 60 * 1000;
+    let delay = 1500;
+    for (;;) {
+      try {
+        return await client.request('POST', '/api/voice/transcribe', undefined, { raw: audio, type, extra: { 'X-Voice-Id': id }, timeout: 150000 });
+      } catch (err) {
+        const retry = err.code === 'network' || err.code === 'timeout' || (err.status === 502 && err.code === 'http_502') || err.status === 504;
+        if (!retry || Date.now() + delay > until) throw err;
+        send('voice:state', { id, state: 'waiting' });
+        await wait(delay);
+        delay = Math.min(delay * 2, 15000);
+      }
     }
   });
   handle('ai:estimate', (a) => client.request('POST', chatPath(a) + '/estimate', { text: str(a.text, 20000), files: ids(a.files, 20), memo: a.memo === true }));
@@ -743,6 +834,8 @@ function registerIpc() {
   handle('ai:stop', (a) => {
     const c = aiStreams.get(int(a.chatId));
     if (c) c.abort();
+    // Ответ на сервере идёт независимо от соединения, поэтому останавливаем его отдельно.
+    client.request('POST', chatPath(a) + '/stop', {}).catch(() => {});
     return true;
   });
   handle('admin:ai', () => client.request('GET', '/api/admin/ai'));
@@ -991,7 +1084,12 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     // Интерфейсу не нужны камера, микрофон, геопозиция и прочие разрешения браузера.
     // Только полный экран: видео в Материалах и картинки разворачиваются на весь экран.
-    session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen'));
+    // Микрофон: только главному окну и только звук (голосовой ввод в чатах), камеры нет.
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
+      if (perm === 'fullscreen') return cb(true);
+      const audioOnly = details && Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio');
+      cb(perm === 'media' && audioOnly && !!win && wc === win.webContents);
+    });
     setupClient();
     tools = new Tools({
       root: ROOT,

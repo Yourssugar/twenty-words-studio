@@ -300,7 +300,18 @@ function renderTicketLog(stick) {
     log.append(ticketMessage(m, compact));
     prev = m;
   }
+  if (BG.open) log.append(...pendingRows('ticket:' + BG.open, 32));
   if (stick || near) log.scrollTop = log.scrollHeight;
+}
+
+// Связь вернулась: пока её не было, в открытом тикете могли написать. Перечитываем.
+async function ticketsReconnected() {
+  const id = BG.open;
+  BG.msgs.clear();
+  BG.more.clear();
+  if (!id || S.view !== 'bugs') return;
+  await loadTicketMsgs(id);
+  if (BG.open === id) renderTicketLog(true);
 }
 
 function ticketMessage(m, compact) {

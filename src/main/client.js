@@ -6,10 +6,28 @@
 //   'status' (status)  'offline' | 'connecting' | 'online'
 //   'signedOut' ()     сервер не принял токен: нужно войти заново
 //   'rulesRequired' () сначала нужно принять правила команды (ответ 451 или закрытие чата 4003)
+//
+// Плохой интернет (мобильный, в дороге):
+//   - раз в 15 с клиент шлёт ping; если 45 с от сервера ничего нет, соединение
+//     считается мёртвым и открывается заново, не дожидаясь, пока это заметит система;
+//   - переподключение через 1, 2, 4, 8, 15 с и дальше каждые 15 с, пока статус 'reconnecting';
+//   - сообщения чата ('send' с cid) встают в очередь и уходят, когда связь есть. Пока сервер
+//     не подтвердил cid (событие ack), после каждого переподключения сообщение уходит снова,
+//     а сервер по cid отбрасывает повторы. Если сервер отказал насовсем, приходит событие
+//     {t:'unsent', cid, room, code}.
 
 const { EventEmitter } = require('events');
 
 const SEND_TYPES = new Set(['send', 'edit', 'delete', 'read', 'typing']);
+
+const PING_EVERY = 15000; // ping, чтобы и мы, и сервер видели живое соединение
+const DEAD_AFTER = 45000; // столько тишины от сервера: соединение мёртвое
+const OPEN_TIMEOUT = 20000; // от попытки подключения до ready
+const PROBE_TIMEOUT = 8000; // проверка связи после сна или смены сети
+const RETRY_MAX = 15000;
+const QUEUE_MAX = 100;
+// Ошибки, после которых сообщение стоит отправить ещё раз чуть позже.
+const RETRY_CODES = new Set(['rate_limited', 'server']);
 
 class ServerError extends Error {
   constructor(code, status) {
@@ -34,7 +52,7 @@ function normalizeServerUrl(raw) {
 }
 
 class StudioClient extends EventEmitter {
-  constructor({ fetchImpl, WebSocketImpl, tokenStore, serverUrl, device }) {
+  constructor({ fetchImpl, WebSocketImpl, tokenStore, serverUrl, device, timing }) {
     super();
     this.fetch = fetchImpl;
     this.WebSocket = WebSocketImpl;
@@ -47,6 +65,12 @@ class StudioClient extends EventEmitter {
     this.retry = 0;
     this.timer = null;
     this.wanted = false;
+    this.lastSeen = 0; // когда сервер в последний раз что-то прислал
+    this.beat = null;
+    this.conn = 0; // номер соединения: сообщения из очереди уходят по разу на каждое
+    this.queue = new Map(); // cid -> { obj, conn }
+    // Паузы можно укоротить в проверках, в приложении всегда значения по умолчанию.
+    this.tm = { ping: PING_EVERY, dead: DEAD_AFTER, open: OPEN_TIMEOUT, probe: PROBE_TIMEOUT, retryMax: RETRY_MAX, beat: 5000, ...timing };
   }
 
   setServer(url) {
@@ -67,12 +91,17 @@ class StudioClient extends EventEmitter {
   forget() {
     this.token = null;
     this.tokens.clear();
+    this.queue.clear();
   }
 
-  async request(method, path, body, { auth = true, timeout = 15000 } = {}) {
+  /**
+   * raw: тело как есть (Buffer), тогда type задаёт Content-Type. extra: свои заголовки.
+   */
+  async request(method, path, body, { auth = true, timeout = 15000, raw: rawBody, type, extra } = {}) {
     if (!this.base) throw new ServerError('bad_server_url');
-    const headers = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const headers = { Accept: 'application/json', ...extra };
+    if (rawBody !== undefined) headers['Content-Type'] = type || 'application/octet-stream';
+    else if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth) {
       if (!this.token) throw new ServerError('unauthorized', 401);
       headers.Authorization = 'Bearer ' + this.token;
@@ -84,7 +113,7 @@ class StudioClient extends EventEmitter {
       res = await this.fetch(this.base + path, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body),
         signal: ctrl.signal,
         redirect: 'error',
       });
@@ -93,11 +122,18 @@ class StudioClient extends EventEmitter {
     } finally {
       clearTimeout(t);
     }
+    let raw;
+    try {
+      raw = await res.text();
+    } catch {
+      // Заголовки пришли, а тело оборвалось ("terminated"): это обрыв связи, не ответ сервера.
+      throw new ServerError('network');
+    }
     let data = null;
     try {
-      data = await res.json();
+      data = raw ? JSON.parse(raw) : null;
     } catch {
-      /* пустой ответ */
+      /* не JSON */
     }
     if (!res.ok) {
       const code = (data && data.error) || 'http_' + res.status;
@@ -139,52 +175,92 @@ class StudioClient extends EventEmitter {
     }
   }
 
-  /** POST с ответом потоком NDJSON: каждая строка JSON уходит в onEvent. */
-  async stream(path, body, onEvent, signal) {
+  /**
+   * POST с ответом потоком NDJSON: каждая строка JSON уходит в onEvent.
+   * Если stall мс не пришло ни строчки, поток считается оборванным. Обрыв связи
+   * (в том числе "terminated" посреди ответа) приходит как ServerError 'network' или
+   * 'stalled', а отмена через signal как AbortError.
+   */
+  async stream(path, body, onEvent, signal, { stall = 45000 } = {}) {
     if (!this.base) throw new ServerError('bad_server_url');
     if (!this.token) throw new ServerError('unauthorized', 401);
-    let res;
-    try {
-      res = await this.fetch(this.base + path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Authorization: 'Bearer ' + this.token },
-        body: JSON.stringify(body),
-        signal,
-        redirect: 'error',
-      });
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      throw new ServerError('network');
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (signal) {
+      if (signal.aborted) ctrl.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
     }
-    if (!res.ok) {
-      let data = null;
-      try {
-        data = await res.json();
-      } catch {
-        /* пусто */
+    let stalled = false;
+    let timer = null;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        stalled = true;
+        ctrl.abort();
+      }, stall);
+    };
+    const lost = (err) => {
+      if (err instanceof ServerError) return err;
+      if (signal && signal.aborted) {
+        const e = new Error('aborted');
+        e.name = 'AbortError';
+        return e;
       }
-      if (res.status === 401) this.signOutLocal();
-      if (res.status === 451) this.emit('rulesRequired');
-      throw new ServerError((data && data.error) || 'http_' + res.status, res.status);
-    }
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (!line) continue;
+      return new ServerError(stalled ? 'stalled' : 'network');
+    };
+    arm();
+    try {
+      let res;
+      try {
+        res = await this.fetch(this.base + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Authorization: 'Bearer ' + this.token },
+          body: JSON.stringify(body),
+          signal: ctrl.signal,
+          redirect: 'error',
+        });
+      } catch (err) {
+        throw lost(err);
+      }
+      if (!res.ok) {
+        let data = null;
         try {
-          onEvent(JSON.parse(line));
+          data = await res.json();
         } catch {
-          /* битая строка */
+          /* пусто */
+        }
+        if (res.status === 401) this.signOutLocal();
+        if (res.status === 451) this.emit('rulesRequired');
+        throw new ServerError((data && data.error) || 'http_' + res.status, res.status);
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        let chunk;
+        try {
+          chunk = await reader.read();
+        } catch (err) {
+          throw lost(err);
+        }
+        if (chunk.done) break;
+        arm();
+        buf += dec.decode(chunk.value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim();
+          buf = buf.slice(i + 1);
+          if (!line) continue;
+          try {
+            onEvent(JSON.parse(line));
+          } catch {
+            /* битая строка */
+          }
         }
       }
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
     }
   }
 
@@ -235,7 +311,7 @@ class StudioClient extends EventEmitter {
     this.wanted = true;
     if (!this.token || !this.base || this.ws) return;
     clearTimeout(this.timer);
-    this.setStatus('connecting');
+    this.setStatus(this.retry ? 'reconnecting' : 'connecting');
     const url = this.base.replace(/^http/, 'ws') + '/api/ws';
     let ws;
     try {
@@ -245,32 +321,38 @@ class StudioClient extends EventEmitter {
       return;
     }
     this.ws = ws;
+    this.lastSeen = Date.now();
+    // Через плохую сеть соединение может зависнуть ещё до ready: тогда пробуем заново.
+    this.timer = setTimeout(() => {
+      if (this.ws === ws && this.status !== 'online') this.drop();
+    }, this.tm.open);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: this.token }));
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.lastSeen = Date.now();
       let ev;
       try {
         ev = JSON.parse(e.data);
       } catch {
         return;
       }
-      if (ev.t === 'ready') {
-        this.retry = 0;
-        this.setStatus('online');
-      }
-      this.emit('event', ev);
+      this.onServerEvent(ev);
     };
     ws.onerror = () => {};
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.stopBeat();
       if (e.code === 4003) {
         // Чат закрыт до согласия с правилами. Снова подключит приложение после согласия.
+        clearTimeout(this.timer);
         this.setStatus('offline');
         this.emit('rulesRequired');
         return;
       }
       if (e.code === 1008) {
         // Сервер не принял токен: вход закрыт, заблокирован или удалён.
+        clearTimeout(this.timer);
         this.setStatus('offline');
         this.signOutLocal();
         return;
@@ -279,18 +361,119 @@ class StudioClient extends EventEmitter {
     };
   }
 
+  onServerEvent(ev) {
+    switch (ev.t) {
+      case 'pong':
+        return; // нужен только для lastSeen
+      case 'ready':
+        clearTimeout(this.timer);
+        this.retry = 0;
+        this.conn++;
+        this.setStatus('online');
+        this.startBeat();
+        this.emit('event', ev);
+        this.flush();
+        return;
+      case 'ack':
+        this.queue.delete(ev.cid);
+        break;
+      case 'msg':
+        if (ev.m && ev.m.cid) this.queue.delete(ev.m.cid);
+        break;
+      case 'error': {
+        const q = ev.ref && this.queue.get(ev.ref);
+        if (!q) break;
+        if (RETRY_CODES.has(ev.code)) {
+          // Сервер занят или просит подождать: отправим ещё раз через несколько секунд.
+          q.conn = -1;
+          setTimeout(() => this.flush(), 3000 + Math.floor(Math.random() * 2000));
+          return;
+        }
+        this.queue.delete(ev.ref);
+        this.emit('event', { t: 'unsent', cid: ev.ref, room: q.obj.room, code: ev.code });
+        return;
+      }
+    }
+    this.emit('event', ev);
+  }
+
+  startBeat() {
+    this.stopBeat();
+    let lastPing = Date.now();
+    this.beat = setInterval(() => {
+      const ws = this.ws;
+      if (!ws || this.status !== 'online') return;
+      const now = Date.now();
+      if (now - this.lastSeen > this.tm.dead) {
+        this.drop();
+        return;
+      }
+      if (now - lastPing >= this.tm.ping) {
+        lastPing = now;
+        this.raw({ t: 'ping' });
+      }
+    }, this.tm.beat);
+  }
+
+  stopBeat() {
+    clearInterval(this.beat);
+    this.beat = null;
+  }
+
+  /** Бросить текущее соединение (оно мёртвое или зависло) и подключиться заново. */
+  drop() {
+    const ws = this.ws;
+    this.ws = null;
+    this.stopBeat();
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        /* уже закрыт */
+      }
+    }
+    this.scheduleReconnect();
+  }
+
+  /**
+   * Сеть могла смениться (сон, другая вышка, Wi-Fi): если связи нет, подключиться сразу,
+   * без ожидания паузы; если есть, проверить её пингом.
+   */
+  nudge() {
+    if (!this.wanted || !this.token) return;
+    if (!this.ws) {
+      clearTimeout(this.timer);
+      this.retry = Math.min(this.retry, 1);
+      this.connect();
+      return;
+    }
+    if (this.status !== 'online') return;
+    const ws = this.ws;
+    const asked = Date.now();
+    this.raw({ t: 'ping' });
+    setTimeout(() => {
+      if (this.ws === ws && this.lastSeen < asked) this.drop();
+    }, this.tm.probe);
+  }
+
   scheduleReconnect() {
     this.ws = null;
-    this.setStatus('offline');
-    if (!this.wanted || !this.token) return;
-    const delay = Math.min(30000, 1000 * 2 ** this.retry++) + Math.floor(Math.random() * 500);
+    this.stopBeat();
     clearTimeout(this.timer);
+    if (!this.wanted || !this.token) {
+      this.setStatus('offline');
+      return;
+    }
+    this.setStatus('reconnecting');
+    const delay = Math.min(this.tm.retryMax, 1000 * 2 ** this.retry++) + Math.floor(Math.random() * 500);
     this.timer = setTimeout(() => this.connect(), delay);
   }
 
   disconnect() {
     this.wanted = false;
     clearTimeout(this.timer);
+    this.stopBeat();
     const ws = this.ws;
     this.ws = null;
     if (ws) {
@@ -300,16 +483,54 @@ class StudioClient extends EventEmitter {
         /* уже закрыт */
       }
     }
+    this.retry = 0;
     this.setStatus('offline');
   }
 
-  /** Отправка в чат. Возвращает false, если нет связи. */
+  raw(obj) {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== 1) return false;
+    try {
+      ws.send(JSON.stringify(obj));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Отправить из очереди всё, что ещё не уходило по текущему соединению. */
+  flush() {
+    if (this.status !== 'online') return;
+    for (const q of this.queue.values()) {
+      if (q.conn === this.conn) continue;
+      if (!this.raw(q.obj)) return;
+      q.conn = this.conn;
+    }
+  }
+
+  /** Сообщения, которые ждут подтверждения сервера (для показа "отправляется"). */
+  pending() {
+    return [...this.queue.values()].map((q) => q.obj);
+  }
+
+  /**
+   * Отправка в чат. Новое сообщение ('send' с cid) ставится в очередь и уйдёт, когда будет
+   * связь: тогда ответ true, даже если сейчас её нет. Остальное (правка, прочитано, печатает)
+   * уходит только сразу: false, если нет связи.
+   */
   send(obj) {
     if (!obj || !SEND_TYPES.has(obj.t)) return false;
-    const ws = this.ws;
-    if (!ws || ws.readyState !== 1 || this.status !== 'online') return false;
-    ws.send(JSON.stringify(obj));
-    return true;
+    if (obj.t === 'send' && obj.cid) {
+      if (!this.queue.has(obj.cid)) {
+        if (this.queue.size >= QUEUE_MAX) return false;
+        this.queue.set(obj.cid, { obj, conn: 0 });
+      }
+      this.flush();
+      if (this.status !== 'online') this.nudge();
+      return true;
+    }
+    if (this.status !== 'online') return false;
+    return this.raw(obj);
   }
 }
 
