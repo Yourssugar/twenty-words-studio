@@ -2,13 +2,16 @@
 // Интерфейс работает в песочнице и в сеть не ходит: все запросы к серверу
 // делает этот процесс, а интерфейс вызывает только функции из preload.js.
 
+const { tr, setLang, pickLang, getLang } = require('./i18n');
 const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { StudioClient, normalizeServerUrl } = require('./client');
+const { ChatStore } = require('./chatstore');
 const { Tools, registerScheme } = require('./tools');
+const { Tts } = require('./tts');
 const { Runner, schemePrivileges } = require('./runner');
 const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
@@ -25,6 +28,7 @@ const DEV = !app.isPackaged || process.argv.includes('--dev');
 let win = null;
 let client = null;
 let tools = null;
+let tts = null; // голоса Piper для озвучки
 let updater = null;
 let runner = null;
 let music = null;
@@ -32,8 +36,10 @@ let browser = null;
 let materials = null;
 let core = null;
 let radio = null;
-const MIN_SERVER = '0.9.5'; // сервер, который нужен этой версии приложения
+let chatStore = null;
+const MIN_SERVER = '0.10.0'; // сервер, который нужен этой версии приложения
 const names = new Map(); // id -> имя, для текста уведомлений
+let myLogin = '';
 const aiStreams = new Map(); // чат ассистента -> AbortController текущего ответа
 let myId = 0;
 
@@ -110,8 +116,10 @@ const LOOK = {
   musicAmbient: [oneOf('rain', 'wind', 'ocean', 'fire', 'pink', 'brown'), 'rain'],
   editorsMode: [oneOf('window', 'maximized', 'fullscreen'), 'window'],
   linksInBrowser: [isBool, true], // ссылки из чата: во встроенном браузере или в системном
+  notifyOnly: [isBool, false], // уведомлять только о личных и @упоминаниях
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
+  lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
   // Камера и микрофон для инструментов: { grafika: { mic: 'allow', cam: 'deny' } }, решения человека
   toolPerms: [(x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length <= 40 &&
     Object.entries(x).every(([id, v]) => /^[a-z0-9-]{1,32}$/.test(id) && v && typeof v === 'object' &&
@@ -335,21 +343,30 @@ function createWindow() {
 // ---------- сервер ----------
 
 function setupClient() {
+  chatStore = new ChatStore({ dir: app.getPath('userData'), safeStorage });
   client = new StudioClient({
     fetchImpl: (...a) => fetch(...a),
     WebSocketImpl: WebSocket,
     tokenStore,
+    queueStore: chatStore.queueStore(() => normalizeServerUrl(getSettings().serverUrl)),
     serverUrl: getSettings().serverUrl,
     device: `Studio ${app.getVersion()} / ${os.hostname()}`,
   });
-  client.on('status', (s) => send('chat:status', s));
+  client.on('status', (s) => {
+    send('chat:status', s);
+    if (s === 'online') pumpVoice();
+  });
   // После сна или блокировки сеть почти всегда уже другая: проверяем связь сразу.
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => client.nudge());
-  client.on('signedOut', () => send('auth:signedOut'));
+  client.on('signedOut', () => {
+    chatStore.clear();
+    send('auth:signedOut');
+  });
   client.on('rulesRequired', () => send('rules:required'));
   client.on('event', (ev) => {
     if (ev.t === 'ready') {
       myId = ev.me.id;
+      myLogin = String(ev.me.login || '').toLowerCase();
       names.clear();
       for (const u of ev.users) names.set(u.id, u.name);
     } else if (ev.t === 'user') {
@@ -421,14 +438,33 @@ async function recoverAnswer(chatId, started, text, signal) {
   return { t: 'error', code: 'timeout' };
 }
 
+// @логин или @все / @all в тексте. Логин может кончаться точкой или дефисом в конце
+// предложения: их отрезаем, как и сервер (chat_extras.go).
+function mentionsMe(text) {
+  if (!myLogin || !text || !text.includes('@')) return false;
+  for (const m of String(text).matchAll(/@([a-z0-9а-яё][a-z0-9а-яё_.-]*)/gi)) {
+    const l = m[1].replace(/[._-]+$/, '').toLowerCase();
+    if (l === myLogin || l === 'все' || l === 'all') return true;
+  }
+  return false;
+}
+
 function maybeNotify(m) {
   if (m.user === myId || !getSettings().notifications || doNotDisturb) return;
   if (win && win.isFocused()) return;
+  const mention = mentionsMe(m.text);
+  const personal = m.room.startsWith('dm:');
+  if (getSettings().notifyOnly && !mention && !personal) return;
   if (win) win.flashFrame(true);
   if (!Notification.isSupported()) return;
-  const who = names.get(m.user) || 'Сообщение';
-  const where = m.room === 'work' ? ' · Рабочая зона' : m.room === 'free' ? ' · Свободные темы' : m.room.startsWith('card:') ? ' · обсуждение темы' : '';
-  const n = new Notification({ title: who + where, body: m.text.slice(0, 160), icon: ICON, silent: false });
+  const who = names.get(m.user) || tr('Сообщение');
+  const where = m.room === 'work' ? tr(' · Рабочая зона') : m.room === 'free' ? tr(' · Свободные темы') : m.room.startsWith('card:') ? tr(' · обсуждение темы') : '';
+  let body = m.text ? m.text.replace(/:([a-z0-9-]{1,40}):/g, ' ').trim() : '';
+  if (m.sticker) body = tr('стикер');
+  else if (m.voice) body = tr('голосовое сообщение');
+  else if (!body && m.images && m.images.length) body = tr('картинка');
+  const title = mention ? who + tr(' упоминает вас') + where : who + where;
+  const n = new Notification({ title, body: body.slice(0, 160), icon: ICON, silent: false });
   n.on('click', () => {
     if (!win) return;
     if (win.isMinimized()) win.restore();
@@ -437,6 +473,52 @@ function maybeNotify(m) {
     send('app:openRoom', m.room);
   });
   n.show();
+}
+
+// ---------- голосовые сообщения: отправка, когда есть связь ----------
+
+let voicePumping = false;
+let voiceTimer = null;
+
+// Отправить голосовые из очереди по одному. Нет связи: попробуем при следующем
+// подключении или через 20 с. Сервер не создаёт второе сообщение с тем же cid.
+async function pumpVoice() {
+  if (voicePumping || !client || !client.signedIn) return;
+  voicePumping = true;
+  clearTimeout(voiceTimer);
+  try {
+    for (const v of chatStore.voiceIndex()) {
+      if (v.base !== client.base) {
+        chatStore.dropVoice(v.cid);
+        continue;
+      }
+      let audio;
+      try {
+        audio = chatStore.voiceAudio(v.cid);
+      } catch {
+        chatStore.dropVoice(v.cid);
+        send('chat:event', { t: 'unsent', cid: v.cid, room: v.room, code: 'bad_audio' });
+        continue;
+      }
+      const q = new URLSearchParams({ room: v.room, cid: v.cid, dur: String(v.dur || 0) });
+      if (v.reply) q.set('reply', String(v.reply));
+      try {
+        await client.request('POST', '/api/chat/voice?' + q.toString(), undefined, { raw: audio, type: 'audio/webm', timeout: 90000 });
+        chatStore.dropVoice(v.cid);
+      } catch (err) {
+        const later = ['network', 'timeout', 'rate_limited', 'server'].includes(err.code) || err.status >= 500 || err.status === 429;
+        if (later) {
+          send('voice:state', { id: v.cid, state: 'waiting' });
+          voiceTimer = setTimeout(pumpVoice, 20000);
+          return;
+        }
+        chatStore.dropVoice(v.cid);
+        send('chat:event', { t: 'unsent', cid: v.cid, room: v.room, code: err.code || 'server' });
+      }
+    }
+  } finally {
+    voicePumping = false;
+  }
 }
 
 // ---------- IPC ----------
@@ -461,6 +543,10 @@ function handle(channel, fn) {
 }
 
 function registerIpc() {
+  // Язык нужен интерфейсу до первой строки кода (i18n.js), поэтому синхронно.
+  ipcMain.on('app:lang', (e) => {
+    e.returnValue = getLang();
+  });
   handle('auth:state', () => ({ signedIn: client.signedIn, server: client.base }));
   handle('auth:login', async (a) => {
     const user = await client.login(str(a.login, 64), str(a.password, 256));
@@ -474,8 +560,16 @@ function registerIpc() {
     if (user && user.id) await core.onPassword(user.id, str(a.password, 256));
     return user;
   });
+  handle('auth:forgot', (a) => client.request('POST', '/api/password/forgot', { login: str(a.login, 120) }, { auth: false }));
+  handle('auth:resetByMail', async (a) => {
+    const user = await client.resetByMail(str(a.login, 64), str(a.code, 12), str(a.password, 256));
+    client.connect();
+    if (user && user.id) await core.onPassword(user.id, str(a.password, 256));
+    return user;
+  });
   handle('auth:logout', async () => {
     await client.logout();
+    chatStore.clear();
     core.logout();
     return true;
   });
@@ -569,7 +663,7 @@ function registerIpc() {
   handle('acct:export', async () => {
     const r = await client.fetchBytes('/api/admin/acct/export.xlsx');
     const res = await dialog.showSaveDialog(win, {
-      title: 'Сохранить учёт',
+      title: tr('Сохранить учёт'),
       defaultPath: path.join(app.getPath('documents'), 'uchet-' + new Date().toISOString().slice(0, 10) + '.xlsx'),
       filters: [{ name: 'Excel', extensions: ['xlsx'] }],
     });
@@ -600,7 +694,49 @@ function registerIpc() {
     if (a.cid !== undefined) obj.cid = str(a.cid, 64);
     if (a.id !== undefined) obj.id = int(a.id);
     if (Array.isArray(a.images)) obj.images = a.images.slice(0, 6).map(int).filter(Boolean);
+    if (int(a.reply)) obj.reply = int(a.reply);
+    if (typeof a.sticker === 'string' && /^[a-z0-9-]{1,40}$/.test(a.sticker)) obj.sticker = a.sticker;
+    if (obj.t === 'react') {
+      obj.e = str(a.e, 48);
+      obj.on = a.on === true;
+    }
     return client.send(obj);
+  });
+  // Неотправленное (после перезапуска приложения тоже): текст и голосовые.
+  handle('chat:pending', () => ({
+    queue: client.pending(),
+    voice: chatStore.voiceIndex().filter((v) => v.base === client.base).map(({ cid, room, reply, dur, ts }) => ({ cid, room, reply, dur, ts })),
+  }));
+  handle('chat:drop', (a) => {
+    const cid = str(a.cid, 64);
+    client.drop(cid);
+    chatStore.dropVoice(cid);
+    return true;
+  });
+  // Голосовое сообщение: сначала на диск, потом на сервер, как только будет связь.
+  handle('chat:voice', (a) => {
+    const audio = a.audio instanceof Uint8Array ? Buffer.from(a.audio) : null;
+    const cid = /^[a-z0-9]{8,40}$/.test(String(a.cid || '')) ? a.cid : '';
+    if (!audio || !cid || audio.length < 200 || audio.length > 2 * 1024 * 1024) throw Object.assign(new Error('bad_audio'), { code: 'bad_audio' });
+    const item = { cid, room: str(a.room, 64), reply: int(a.reply), dur: Math.min(5 * 60 * 1000, int(a.dur)), ts: Date.now(), base: client.base };
+    if (!chatStore.addVoice(item, audio)) throw Object.assign(new Error('queue_full'), { code: 'queue_full' });
+    pumpVoice();
+    return true;
+  });
+  handle('chatvoice:get', async (a) => {
+    const r = await client.fetchBytes('/api/chat/voice/' + need(a.id));
+    return 'data:audio/webm;base64,' + r.bytes.toString('base64');
+  });
+  handle('chat:search', (a) => {
+    const q = new URLSearchParams({ q: str(a.q, 100) });
+    if (a.room) q.set('room', str(a.room, 64));
+    return client.request('GET', '/api/chat/search?' + q.toString(), undefined, { timeout: 20000 });
+  });
+  // История на диске: показать переписку без сети.
+  handle('cache:load', () => (client.signedIn ? chatStore.loadCache(client.base) : null));
+  handle('cache:save', (a) => {
+    if (!client.signedIn || !a || !a.me || a.me.id !== myId) return false;
+    return chatStore.saveCache(client.base, { me: a.me, users: a.users, rooms: a.rooms, msgs: a.msgs });
   });
 
   // Картинки в чате, подчаты, баг-репорты
@@ -745,6 +881,44 @@ function registerIpc() {
     if (!id) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
     return client.request('DELETE', `/api/admin/users/${id}`);
   });
+
+  // Жалобы и модерация
+  const REASONS = ['spam', 'abuse', 'adult', 'other'];
+  const hours = (v) => (Number.isSafeInteger(v) && v >= 0 && v <= 720 ? v : -1);
+  handle('complaints:add', (a) => {
+    if (!int(a.message) || !REASONS.includes(a.reason)) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    return client.request('POST', '/api/complaints', { message: int(a.message), reason: a.reason, comment: str(a.comment, 500) });
+  });
+  handle('notices:list', () => client.request('GET', '/api/notices'));
+  handle('notices:seen', (a) => client.request('POST', `/api/notices/${int(a.id)}/seen`, {}));
+  handle('admin:complaints', (a) => client.request('GET', '/api/admin/complaints?status=' + (a.status === 'done' ? 'done' : 'open')));
+  handle('admin:complaintFile', async (a) => {
+    const n = Number.isSafeInteger(a.n) && a.n >= 0 && a.n < 20 ? a.n : 0;
+    const r = await client.fetchBytes(`/api/admin/complaints/${int(a.id)}/files/${n}`);
+    if (r.type !== 'image/webp' && r.type !== 'audio/webm') throw Object.assign(new Error('bad_image'), { code: 'bad_image' });
+    return `data:${r.type};base64,` + r.bytes.toString('base64');
+  });
+  handle('admin:complaintResolve', (a) => {
+    const action = ['none', 'warn', 'mute', 'block'].includes(a.action) ? a.action : 'none';
+    const body = { delete: a.delete === true, action, note: str(a.note, 500) };
+    if (action === 'mute') body.hours = hours(a.hours);
+    return client.request('POST', `/api/admin/complaints/${int(a.id)}`, body);
+  });
+  handle('admin:modlog', () => client.request('GET', '/api/admin/modlog'));
+  handle('admin:mute', (a) => {
+    const h = hours(a.hours);
+    if (!int(a.id) || h < 0) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    return client.request('POST', `/api/admin/users/${int(a.id)}/mute`, { hours: h, note: str(a.note, 500) });
+  });
+  handle('admin:warn', (a) => {
+    if (!int(a.id)) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    return client.request('POST', `/api/admin/users/${int(a.id)}/warn`, { note: str(a.note, 500) });
+  });
+
+  // Почта для восстановления и "Забыли пароль?"
+  handle('email:get', () => client.request('GET', '/api/me/email'));
+  handle('email:set', (a) => client.request('POST', '/api/me/email', { email: str(a.email, 120) }));
+  handle('email:confirm', (a) => client.request('POST', '/api/me/email/confirm', { code: str(a.code, 12) }));
 
   // Доска на главной: ветки графа и карточки
   const cardPath = (a) => {
@@ -941,7 +1115,7 @@ function registerIpc() {
     const id = need(a.id);
     const sn = await client.request('GET', '/api/snaps/' + id);
     // Снимок всегда без сети: сеть можно включить только в своей копии.
-    return runner.open({ key: 's' + id, title: sn.title + ' (снимок)', files: sn.files.map((f) => ({ path: f.path, body: f.body })), net: false });
+    return runner.open({ key: 's' + id, title: sn.title + tr(' (снимок)'), files: sn.files.map((f) => ({ path: f.path, body: f.body })), net: false });
   });
   handle('run:logs', (a) => runner.logs(str(a.key, 20)));
 
@@ -953,12 +1127,20 @@ function registerIpc() {
   handle('tools:remove', (a) => tools.remove(toolId(a)));
   handle('tools:open', (a) => tools.open(toolId(a)));
 
+  // Голоса озвучки (Piper)
+  handle('tts:list', () => tts.list());
+  handle('tts:install', (a) => tts.install(str(a.id, 40)));
+  handle('tts:cancel', (a) => tts.cancel(str(a.id, 40)));
+  handle('tts:remove', (a) => tts.remove(str(a.id, 40)));
+  handle('tts:speak', (a) => tts.speak({ voice: str(a.voice, 40), sid: Number(a.sid) || 0, text: str(a.text, 2000), speed: Number(a.speed) || 1 }));
+
   handle('settings:get', () => ({ ...getSettings(), restartNeeded: STARTUP.gpuHigh !== getSettings().gpuHigh || STARTUP.gpuAccel !== getSettings().gpuAccel }));
   handle('settings:set', (a) => {
     const patch = {};
     if (a.serverUrl !== undefined) {
       const url = normalizeServerUrl(a.serverUrl);
       if (!url) throw Object.assign(new Error('bad_server_url'), { code: 'bad_server_url' });
+      if (url !== client.base) chatStore.clear();
       client.setServer(url);
       patch.serverUrl = url;
     }
@@ -981,7 +1163,9 @@ function registerIpc() {
   handle('app:legal', (a) => {
     const file = { privacy: 'privacy.txt', licenses: 'licenses.txt', ofl: 'OFL-1.1.txt' }[a && a.doc];
     if (!file) throw Object.assign(new Error('not_found'), { code: 'not_found' });
-    return fs.readFileSync(path.join(__dirname, '..', 'legal', file), 'utf8');
+    // По-английски политика из privacy.en.txt, если она есть. Лицензии одни на всех.
+    const en = getLang() === 'en' && file === 'privacy.txt' ? path.join(__dirname, '..', 'legal', 'privacy.en.txt') : '';
+    return fs.readFileSync(en && fs.existsSync(en) ? en : path.join(__dirname, '..', 'legal', file), 'utf8');
   });
   handle('app:restart', () => {
     if (updater) updater.restart();
@@ -1054,6 +1238,35 @@ function registerIpc() {
       .map((g) => ({ id: str(g.id, 40), name: str(g.name, 60) || g.id }));
     return { list, groups };
   });
+  // Свои эмодзи и стикеры: assets/emoji/emoji.json + картинка id.webp рядом.
+  // Набор стикеров (sets) может лежать в своей папке: {"id":"yuna","dir":"yuna"}.
+  // Пока картинки нет, эмодзи в списке не показывается.
+  handle('app:emoji', () => {
+    const dir = path.join(__dirname, '..', 'assets', 'emoji');
+    const j = readJson(path.join(dir, 'emoji.json'), { items: [] });
+    const sets = (Array.isArray(j.sets) ? j.sets : [])
+      .filter((t) => t && /^[a-z0-9-]{1,40}$/.test(t.id || '') && (!t.dir || /^[a-z0-9-]{1,40}$/.test(t.dir)))
+      .map((t) => ({ id: t.id, name: str(t.name, 40) || t.id, dir: t.dir || '' }));
+    const setDir = new Map(sets.map((t) => [t.id, t.dir]));
+    const list = (Array.isArray(j.items) ? j.items : [])
+      .filter((e) => e && /^[a-z0-9-]{1,40}$/.test(e.id || ''))
+      .map((e) => {
+        const set = setDir.has(e.set) ? e.set : (sets[0] && sets[0].id) || 'base';
+        const file = (setDir.get(set) ? setDir.get(set) + '/' : '') + e.id + '.webp';
+        return {
+          id: e.id,
+          name: str(e.name, 40) || e.id,
+          group: str(e.group, 40) || 'base',
+          set,
+          file,
+          kind: e.kind === 'sticker' ? 'sticker' : 'emoji',
+          keys: (Array.isArray(e.keys) ? e.keys : []).map((k) => str(k, 30)).filter(Boolean).slice(0, 10),
+        };
+      })
+      .filter((e) => fs.existsSync(path.join(dir, e.file)));
+    const groups = (Array.isArray(j.groups) ? j.groups : []).filter((g) => g && typeof g.id === 'string').map((g) => ({ id: str(g.id, 40), name: str(g.name, 60) || g.id }));
+    return { list, groups, sets: sets.map(({ id, name }) => ({ id, name })) };
+  });
   handle('app:relaunch', () => {
     app.relaunch();
     app.exit(0);
@@ -1080,6 +1293,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    setLang(pickLang(getSettings().lang, app.getLocale()));
     app.setAppUserModelId('studio.twentywords.studio');
     Menu.setApplicationMenu(null);
     // Интерфейсу не нужны камера, микрофон, геопозиция и прочие разрешения браузера.
@@ -1105,6 +1319,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     tools.setupSession();
+    tts = new Tts({ notify: send });
     runner = new Runner({
       notify: send,
       onWindow: applyEditorsMode,

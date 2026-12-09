@@ -122,12 +122,12 @@ async function checkMilestones() {
       if (reached > (done[month] || 0)) {
         done[month] = reached;
         changed = true;
-        celebrate('Цель месяца: ' + reached + ' баллов', 'У тебя уже ' + pts(mine) + ' за ' + MONTHS[Number(month.slice(5)) - 1] + '.');
+        celebrate(tr('Цель месяца: ') + reached + tr(' баллов'), tr('У тебя уже ') + pts(mine) + tr(' за ') + MONTHS[Number(month.slice(5)) - 1] + '.');
       }
       if (refs > 0 && !done.refFirst) {
         done.refFirst = 1;
         changed = true;
-        celebrate('Первый переход по твоей ссылке', 'Кто-то открыл ссылку. 100 переходов дают 2 балла.');
+        celebrate(tr('Первый переход по твоей ссылке'), tr('Кто-то открыл ссылку. 100 переходов дают 2 балла.'));
       }
     }
     // Старые месяцы не храним: хватает текущего и прошлого.
@@ -146,8 +146,8 @@ function celebrateReport(rep) {
   const points = rep.points || 0;
   let n = 0;
   for (const it of rep.items) n += it.kind === 'pub' ? 1 : it.okLong + it.okShort + it.okPost;
-  celebrate('Отчёт подтверждён' + (points ? ': +' + pts(points) + ' ' + (Number.isInteger(points) ? plural(points, 'балл', 'балла', 'баллов') : 'балла') : ''),
-    n ? n + ' ' + plural(n, 'публикация засчитана', 'публикации засчитаны', 'публикаций засчитано') : 'Просмотры засчитаны');
+  celebrate(tr('Отчёт подтверждён') + (points ? ': +' + pts(points) + ' ' + (Number.isInteger(points) ? plural(points, tr('балл'), tr('балла'), tr('баллов')) : tr('балла')) : ''),
+    n ? n + ' ' + plural(n, tr('публикация засчитана'), tr('публикации засчитаны'), tr('публикаций засчитано')) : tr('Просмотры засчитаны'));
   setTimeout(checkMilestones, 3500);
 }
 

@@ -41,8 +41,8 @@ const setIco = (el, name) => {
 
 const B = { state: null, editing: null, adding: false, drag: null };
 const cmd = (a) => window.twb.cmd(a).then((r) => {
-  if (r && !r.ok && r.error === 'too_many') toast('Закладок слишком много, удалите лишние.');
-  if (r && !r.ok && r.error === 'bad_url') toast('Адрес не подходит: нужен сайт на http или https.');
+  if (r && !r.ok && r.error === 'too_many') toast(tr('Закладок слишком много, удалите лишние.'));
+  if (r && !r.ok && r.error === 'bad_url') toast(tr('Адрес не подходит: нужен сайт на http или https.'));
   return r;
 });
 
@@ -84,7 +84,7 @@ function renderTabs() {
     else if (t.icon) ico.append(h('img', { src: t.icon, alt: '' }));
     else ico.append(letter(t.start ? '+' : t.title, 'b-letter'));
     const sound = t.audible || t.muted
-      ? h('button', { class: 'b-tab-sound' + (t.muted ? ' is-muted' : ''), type: 'button', title: t.muted ? 'Включить звук' : 'Выключить звук', onclick: (e) => {
+      ? h('button', { class: 'b-tab-sound' + (t.muted ? ' is-muted' : ''), type: 'button', title: t.muted ? tr('Включить звук') : tr('Выключить звук'), onclick: (e) => {
         e.stopPropagation();
         cmd({ cmd: 'mute', id: t.id });
       } }, svg(t.muted ? 'muted' : 'sound'))
@@ -122,7 +122,7 @@ function renderTabs() {
     ico,
     h('span', { class: 'b-tab-title', text: t.title }),
     sound,
-    h('button', { class: 'b-tab-x', type: 'button', title: 'Закрыть (Ctrl+W)', onmousedown: (e) => e.stopPropagation(), onclick: () => cmd({ cmd: 'close', id: t.id }) }, svg('x')));
+    h('button', { class: 'b-tab-x', type: 'button', title: tr('Закрыть (Ctrl+W)'), onmousedown: (e) => e.stopPropagation(), onclick: () => cmd({ cmd: 'close', id: t.id }) }, svg('x')));
     list.append(el);
   });
 }
@@ -135,23 +135,23 @@ function renderBar() {
   $('b-back').disabled = !(s.canBack || s.backToPage);
   $('b-fwd').disabled = !s.canFwd;
   setIco($('b-reload'), t.loading ? 'stop' : 'reload');
-  $('b-reload').title = t.loading ? 'Остановить' : 'Обновить (F5)';
+  $('b-reload').title = t.loading ? tr('Остановить') : tr('Обновить (F5)');
   $('b-reload').disabled = !!t.start;
   $('b-home').classList.toggle('is-on', !!t.start);
   const addr = $('b-addr');
   if (document.activeElement !== addr) addr.value = t.start ? '' : t.url || '';
   $('b-mark').disabled = !!t.start;
   $('b-mark').classList.toggle('is-on', s.marked);
-  $('b-mark').title = s.marked ? 'Убрать из закладок (Ctrl+D)' : 'Добавить в закладки (Ctrl+D)';
+  $('b-mark').title = s.marked ? tr('Убрать из закладок (Ctrl+D)') : tr('Добавить в закладки (Ctrl+D)');
   $('b-zoom').hidden = s.zoom === 100 || !!t.start;
   $('b-zoom').textContent = s.zoom + '%';
   $('b-start').hidden = !t.start;
   $('b-error').hidden = !(t.error && !t.start);
   if (t.error && !t.start) {
-    $('b-error-title').textContent = t.error.code === 'crash' ? 'Страница упала' : 'Страница не открылась';
+    $('b-error-title').textContent = t.error.code === 'crash' ? tr('Страница упала') : tr('Страница не открылась');
     $('b-error-text').textContent = (t.error.code === 'crash' ? '' : t.error.desc + '\n') + (t.error.url || '');
   }
-  document.title = t.start ? 'Браузер' : (t.title || 'Браузер') + ' · Браузер';
+  document.title = t.start ? tr('Браузер') : (t.title || tr('Браузер')) + tr(' · Браузер');
 }
 
 // ---------- закладки ----------
@@ -206,13 +206,13 @@ function renderMarks() {
     h('span', { class: 'b-mark-name', text: m.name }),
     h('span', { class: 'b-mark-host', text: m.host }),
     h('span', { class: 'b-mark-tools' },
-      h('button', { type: 'button', title: 'Переименовать', onclick: (e) => {
+      h('button', { type: 'button', title: tr('Переименовать'), onclick: (e) => {
         e.stopPropagation();
         B.editing = m.id;
         B.adding = false;
         renderMarks();
       } }, svg('pen')),
-      h('button', { type: 'button', title: 'Удалить закладку', onclick: (e) => {
+      h('button', { type: 'button', title: tr('Удалить закладку'), onclick: (e) => {
         e.stopPropagation();
         cmd({ cmd: 'delMark', id: m.id });
       } }, svg('x')))));
@@ -223,14 +223,14 @@ function renderMarks() {
       B.adding = true;
       B.editing = null;
       renderMarks();
-    } }, h('span', { class: 'b-mark-ico' }, svg('plus')), h('span', { class: 'b-mark-name', text: 'Добавить' })));
+    } }, h('span', { class: 'b-mark-ico' }, svg('plus')), h('span', { class: 'b-mark-name', text: tr('Добавить') })));
   }
   $('b-reset').hidden = !s.missingDefaults;
 }
 
 function markForm({ id, name, url }) {
-  const nameIn = h('input', { placeholder: 'Название', maxlength: '40', value: name });
-  const urlIn = id ? null : h('input', { placeholder: 'Адрес, например tiktok.com', spellcheck: 'false', value: url });
+  const nameIn = h('input', { placeholder: tr('Название'), maxlength: '40', value: name });
+  const urlIn = id ? null : h('input', { placeholder: tr('Адрес, например tiktok.com'), spellcheck: 'false', value: url });
   const done = () => {
     B.editing = null;
     B.adding = false;
@@ -255,8 +255,8 @@ function markForm({ id, name, url }) {
     nameIn,
     urlIn,
     h('div', { class: 'b-row' },
-      h('button', { class: 'b-btn', type: 'button', text: 'Отмена', onclick: done }),
-      h('button', { class: 'b-btn b-btn-accent', type: 'button', text: 'Сохранить', onclick: save })));
+      h('button', { class: 'b-btn', type: 'button', text: tr('Отмена'), onclick: done }),
+      h('button', { class: 'b-btn b-btn-accent', type: 'button', text: tr('Сохранить'), onclick: save })));
   setTimeout(() => (urlIn && !id ? urlIn : nameIn).focus(), 0);
   return form;
 }
@@ -265,7 +265,7 @@ function markForm({ id, name, url }) {
 
 function toast(text, file) {
   const el = h('div', { class: 'b-toast' }, h('span', { text }));
-  if (file) el.append(h('button', { class: 'b-link', type: 'button', text: 'Показать в папке', onclick: () => cmd({ cmd: 'showFile', file }) }));
+  if (file) el.append(h('button', { class: 'b-link', type: 'button', text: tr('Показать в папке'), onclick: () => cmd({ cmd: 'showFile', file }) }));
   const box = $('b-toasts');
   box.prepend(el);
   while (box.children.length > 2) box.lastChild.remove();

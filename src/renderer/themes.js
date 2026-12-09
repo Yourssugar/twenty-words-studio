@@ -5,25 +5,25 @@
 const THEMES = [
   {
     id: 'spring',
-    name: 'Весна',
+    name: tr('Весна'),
     vars: { '--bg': '#121a16', '--panel': '#1a2620', '--panel-2': '#22342b', '--line': '#31503f', '--muted': '#97b8a6', '--accent': '#3ccf91', '--accent-ink': '#05170e' },
     bg: 'spring',
   },
   {
     id: 'summer',
-    name: 'Лето',
+    name: tr('Лето'),
     vars: { '--bg': '#0e1a22', '--panel': '#13262f', '--panel-2': '#1b3440', '--line': '#285063', '--muted': '#90b7c6', '--accent': '#ffb703', '--accent-ink': '#1a1200' },
     bg: 'summer',
   },
   {
     id: 'autumn',
-    name: 'Осень',
+    name: tr('Осень'),
     vars: { '--bg': '#1a120c', '--panel': '#261a12', '--panel-2': '#35241a', '--line': '#4d3424', '--muted': '#b89f8a', '--accent': '#e67e22', '--accent-ink': '#1d0e02' },
     bg: 'autumn',
   },
   {
     id: 'winter',
-    name: 'Зима',
+    name: tr('Зима'),
     vars: { '--bg': '#0f1724', '--panel': '#172234', '--panel-2': '#203048', '--line': '#2f4462', '--muted': '#8fa3bf', '--accent': '#4fa3ff', '--accent-ink': '#08111f' },
     bg: 'winter',
   },

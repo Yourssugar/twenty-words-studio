@@ -25,9 +25,9 @@ function drawFocusButton() {
   b.hidden = !FO.on || !S.me;
   b.classList.toggle('is-on', FO.on);
   b.classList.toggle('is-rest', FO.on && FO.phase === 'rest');
-  if (!FO.on) b.textContent = 'Фокус';
-  else if (!FO.work) b.textContent = 'Фокус';
-  else b.textContent = (FO.phase === 'work' ? 'Фокус ' : 'Перерыв ') + fmtLeft(focusLeft());
+  if (!FO.on) b.textContent = tr('Фокус');
+  else if (!FO.work) b.textContent = tr('Фокус');
+  else b.textContent = (FO.phase === 'work' ? tr('Фокус ') : tr('Перерыв ')) + fmtLeft(focusLeft());
 }
 
 function startFocus(work, rest, dnd) {
@@ -46,7 +46,7 @@ function startFocus(work, rest, dnd) {
   FO.tick = setInterval(focusTick, 1000);
   drawFocusButton();
   if (typeof renderFeed === 'function' && S.view === 'home') renderFeed();
-  toast(work ? 'Фокус на ' + work + ' минут' + (dnd ? ', уведомления выключены' : '') : 'Фокус без таймера' + (dnd ? ', уведомления выключены' : ''));
+  toast(work ? tr('Фокус на ') + work + tr(' минут') + (dnd ? tr(', уведомления выключены') : '') : tr('Фокус без таймера') + (dnd ? tr(', уведомления выключены') : ''));
 }
 
 async function stopFocus() {
@@ -61,7 +61,7 @@ async function stopFocus() {
   drawFocusButton();
   $('focus-pop').hidden = true;
   if (typeof renderFeed === 'function' && S.view === 'home') renderFeed();
-  if (FO.rounds) toast('Фокус закончен. Рабочих отрезков: ' + FO.rounds + '.');
+  if (FO.rounds) toast(tr('Фокус закончен. Рабочих отрезков: ') + FO.rounds + '.');
 }
 
 // Сигнал смены отрезка звучит даже при "не беспокоить": ради него таймер и ставят.
@@ -88,11 +88,11 @@ function focusTick() {
         coreCount('focus', FO.work, 'min');
       }
       FO.end = Date.now() + FO.rest * 60000;
-      focusSignal('Перерыв ' + FO.rest + ' минут', 'Встань, разомнись, посмотри вдаль.');
+      focusSignal(tr('Перерыв ') + FO.rest + tr(' минут'), tr('Встань, разомнись, посмотри вдаль.'));
     } else {
       FO.phase = 'work';
       FO.end = Date.now() + FO.work * 60000;
-      focusSignal('Перерыв закончился', 'Следующие ' + FO.work + ' минут работы.');
+      focusSignal(tr('Перерыв закончился'), tr('Следующие ') + FO.work + tr(' минут работы.'));
     }
   }
   drawFocusButton();
@@ -119,11 +119,11 @@ function drawFocusPanel() {
   pop.innerHTML = '';
   if (FO.on) {
     pop.append(
-      h('div', { class: 'fo-big', text: FO.work ? fmtLeft(focusLeft()) : 'без таймера' }),
-      h('p', { class: 'muted small', text: FO.work ? (FO.phase === 'work' ? 'до перерыва, отрезок ' + (FO.rounds + 1) : 'до конца перерыва, позади отрезков: ' + FO.rounds) + (FO.dnd ? '. Уведомления выключены.' : '.') : (FO.dnd ? 'Уведомления выключены.' : '') }),
+      h('div', { class: 'fo-big', text: FO.work ? fmtLeft(focusLeft()) : tr('без таймера') }),
+      h('p', { class: 'muted small', text: FO.work ? (FO.phase === 'work' ? tr('до перерыва, отрезок ') + (FO.rounds + 1) : tr('до конца перерыва, позади отрезков: ') + FO.rounds) + (FO.dnd ? tr('. Уведомления выключены.') : '.') : (FO.dnd ? tr('Уведомления выключены.') : '') }),
       h('div', { class: 'row gap-s' },
-        FO.work ? h('button', { class: 'btn btn-s', type: 'button', text: FO.phase === 'work' ? 'Перерыв сейчас' : 'Пропустить перерыв', onclick: () => { FO.end = Date.now(); focusTick(); } }) : null,
-        h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Закончить', onclick: stopFocus }),
+        FO.work ? h('button', { class: 'btn btn-s', type: 'button', text: FO.phase === 'work' ? tr('Перерыв сейчас') : tr('Пропустить перерыв'), onclick: () => { FO.end = Date.now(); focusTick(); } }) : null,
+        h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Закончить'), onclick: stopFocus }),
       ),
     );
     return;
@@ -134,7 +134,7 @@ function drawFocusPanel() {
   const drawSeg = () => {
     seg.innerHTML = '';
     FOCUS_PLANS.forEach(([w, r], i) => seg.append(h('button', {
-      class: 'seg-btn' + (i === plan ? ' is-on' : ''), type: 'button', text: w ? w + ' / ' + r : 'Без таймера',
+      class: 'seg-btn' + (i === plan ? ' is-on' : ''), type: 'button', text: w ? w + ' / ' + r : tr('Без таймера'),
       onclick: () => { plan = i; drawSeg(); },
     })));
   };
@@ -142,16 +142,16 @@ function drawFocusPanel() {
   const dnd = h('input', { type: 'checkbox' });
   dnd.checked = FO.dnd;
   pop.append(
-    h('p', { class: 'small', text: 'Останется только главная: вместо графа четыре блока (Инструменты, Ассистент, Проекты, Браузер). Музыка продолжит играть.' }),
-    h('div', { class: 'field' }, h('span', { text: 'Минут работы / перерыва' }), seg),
-    h('label', { class: 'check small' }, dnd, h('span', { text: 'Не беспокоить: без уведомлений о сообщениях и звуков' })),
+    h('p', { class: 'small', text: tr('Останется только главная: вместо графа четыре блока (Инструменты, Ассистент, Проекты, Браузер). Музыка продолжит играть.') }),
+    h('div', { class: 'field' }, h('span', { text: tr('Минут работы / перерыва') }), seg),
+    h('label', { class: 'check small' }, dnd, h('span', { text: tr('Не беспокоить: без уведомлений о сообщениях и звуков') })),
     h('div', { class: 'row gap-s' },
-      h('button', { class: 'btn btn-accent btn-s', type: 'button', text: 'Начать', onclick: () => {
+      h('button', { class: 'btn btn-accent btn-s', type: 'button', text: tr('Начать'), onclick: () => {
         const [w, r] = FOCUS_PLANS[plan];
         pop.hidden = true;
         startFocus(w, r, dnd.checked);
       } }),
-      typeof PL !== 'undefined' && !PL.playing ? h('button', { class: 'btn btn-s', type: 'button', text: 'Начать и включить музыку', onclick: () => {
+      typeof PL !== 'undefined' && !PL.playing ? h('button', { class: 'btn btn-s', type: 'button', text: tr('Начать и включить музыку'), onclick: () => {
         const [w, r] = FOCUS_PLANS[plan];
         pop.hidden = true;
         startFocus(w, r, dnd.checked);
@@ -174,10 +174,10 @@ document.addEventListener('mousedown', (e) => {
 
 const HUB = {
   items: [
-    { id: 'tools', title: 'Инструменты', sub: 'кузница и редакторы', ico: 'tools', go: () => setView('tools') },
-    { id: 'assistant', title: 'Ассистент', sub: 'чат с моделью', ico: 'spark', go: () => setView('assistant') },
-    { id: 'projects', title: 'Проекты', sub: 'свои проекты и запуск', ico: 'files', go: () => setView('projects') },
-    { id: 'browser', title: 'Браузер', sub: 'TikTok, YouTube и закладки', ico: 'globe', go: () => call(studio.browser.open()).catch(() => {}) },
+    { id: 'tools', title: tr('Инструменты'), sub: tr('кузница и редакторы'), ico: 'tools', go: () => setView('tools') },
+    { id: 'assistant', title: tr('Ассистент'), sub: tr('чат с моделью'), ico: 'spark', go: () => setView('assistant') },
+    { id: 'projects', title: tr('Проекты'), sub: tr('свои проекты и запуск'), ico: 'files', go: () => setView('projects') },
+    { id: 'browser', title: tr('Браузер'), sub: tr('TikTok, YouTube и закладки'), ico: 'globe', go: () => call(studio.browser.open()).catch(() => {}) },
   ],
   order: null,
   drag: null,
@@ -348,7 +348,7 @@ function drawHubBack() {
 
 // Кнопка "Фокус" у ленты команды.
 function focusEntry() {
-  return h('button', { class: 'feed-focus js-focus', type: 'button', title: 'Режим фокуса: вместо графа четыре блока, таймер работы и перерыва', text: 'Фокус', onclick: (e) => toggleFocusPanel(e.currentTarget) });
+  return h('button', { class: 'feed-focus js-focus', type: 'button', title: tr('Режим фокуса: вместо графа четыре блока, таймер работы и перерыва'), text: tr('Фокус'), onclick: (e) => toggleFocusPanel(e.currentTarget) });
 }
 
 // ---------- перерыв: затемнение и часы ----------
@@ -385,11 +385,11 @@ function restEl() {
   add('circle', { cx: 150, cy: 150, r: 5, class: 'rc-pin' });
   REST.time = h('div', { class: 'rest-time' });
   const box = h('div', { class: 'rest-box' },
-    h('div', { class: 'rest-dial' }, svg, h('div', { class: 'rest-center' }, h('div', { class: 'rest-label', text: 'Перерыв' }), REST.time)),
-    h('p', { class: 'rest-hint', text: 'Встань, разомнись, посмотри вдаль.' }),
+    h('div', { class: 'rest-dial' }, svg, h('div', { class: 'rest-center' }, h('div', { class: 'rest-label', text: tr('Перерыв') }), REST.time)),
+    h('p', { class: 'rest-hint', text: tr('Встань, разомнись, посмотри вдаль.') }),
     h('div', { class: 'row gap-s rest-actions' },
-      h('button', { class: 'btn', type: 'button', text: 'Пропустить перерыв', onclick: () => { FO.end = Date.now(); focusTick(); } }),
-      h('button', { class: 'btn btn-accent', type: 'button', text: 'Закончить фокус', onclick: stopFocus })));
+      h('button', { class: 'btn', type: 'button', text: tr('Пропустить перерыв'), onclick: () => { FO.end = Date.now(); focusTick(); } }),
+      h('button', { class: 'btn btn-accent', type: 'button', text: tr('Закончить фокус'), onclick: stopFocus })));
   REST.el = h('div', { class: 'rest', hidden: true }, box);
   document.body.append(REST.el);
   return REST.el;

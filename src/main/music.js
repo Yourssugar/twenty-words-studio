@@ -12,6 +12,7 @@
 // Список студийных треков берётся у GitHub раз в 6 часов и хранится на диске, поэтому
 // скачанные треки играют и без интернета. Кеш не больше 800 МБ: старые треки удаляются.
 
+const { tr } = require('./i18n');
 const { app, protocol, net, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -200,7 +201,7 @@ class Music {
   }
 
   async pickFolder(parent) {
-    const r = await dialog.showOpenDialog(parent, { title: 'Папка с музыкой', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(parent, { title: tr('Папка с музыкой'), properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     return r.filePaths[0];
   }

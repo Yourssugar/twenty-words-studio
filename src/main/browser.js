@@ -6,6 +6,7 @@
 // (TikTok, YouTube и другие) сохраняются между запусками, как в обычном браузере.
 // Закладки, открытые вкладки и значки сайтов лежат в userData/browser.json.
 
+const { tr } = require('./i18n');
 const { app, BrowserWindow, WebContentsView, Menu, clipboard, ipcMain, session, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -145,8 +146,8 @@ class Browser {
     }
     ses.on('will-download', (_e, item) => {
       item.once('done', (_e2, state) => {
-        if (state === 'completed') this.toast('Скачано: ' + item.getFilename(), item.getSavePath());
-        else if (state === 'interrupted') this.toast('Загрузка прервалась: ' + item.getFilename());
+        if (state === 'completed') this.toast(tr('Скачано: ') + item.getFilename(), item.getSavePath());
+        else if (state === 'interrupted') this.toast(tr('Загрузка прервалась: ') + item.getFilename());
       });
     });
     this.ses = ses;
@@ -175,7 +176,7 @@ class Browser {
       y: st.y,
       minWidth: 640,
       minHeight: 420,
-      title: 'Браузер',
+      title: tr('Браузер'),
       icon: this.icon,
       backgroundColor: '#0f1012',
       autoHideMenuBar: true,
@@ -255,10 +256,10 @@ class Browser {
   newTab(url, { activate = true, lazy = false, next = false } = {}) {
     if (!this.win) return null;
     if (this.tabs.length >= MAX_TABS) {
-      this.toast('Открыто слишком много вкладок, закройте лишние.');
+      this.toast(tr('Открыто слишком много вкладок, закройте лишние.'));
       return null;
     }
-    const t = { id: ++this.seq, view: null, attached: false, url: '', title: 'Новая вкладка', host: '', loading: false, start: true, audible: false, error: null, lazyUrl: null };
+    const t = { id: ++this.seq, view: null, attached: false, url: '', title: tr('Новая вкладка'), host: '', loading: false, start: true, audible: false, error: null, lazyUrl: null };
     const i = next && this.active ? this.tabs.indexOf(this.active) + 1 : this.tabs.length;
     this.tabs.splice(i, 0, t);
     if (url) {
@@ -396,7 +397,7 @@ class Browser {
       }
     });
     wc.on('render-process-gone', () => {
-      t.error = { code: 'crash', desc: 'Страница упала', url: t.url };
+      t.error = { code: 'crash', desc: tr('Страница упала'), url: t.url };
       t.loading = false;
       this.layout();
       upd();
@@ -574,7 +575,7 @@ class Browser {
       active: a ? a.id : null,
       tabs: this.tabs.map((t) => ({
         id: t.id,
-        title: t.start ? 'Новая вкладка' : t.title || t.host,
+        title: t.start ? tr('Новая вкладка') : t.title || t.host,
         url: t.start ? '' : t.url,
         icon: icons[t.host] || null,
         loading: t.loading,
@@ -781,35 +782,35 @@ class Browser {
       if (items.length && items[items.length - 1].type !== 'separator') items.push({ type: 'separator' });
     };
     if (p.linkURL && isWeb(p.linkURL)) {
-      add('Открыть в новой вкладке', () => this.newTab(p.linkURL, { activate: false, next: true }));
-      add('Копировать ссылку', () => clipboard.writeText(p.linkURL));
+      add(tr('Открыть в новой вкладке'), () => this.newTab(p.linkURL, { activate: false, next: true }));
+      add(tr('Копировать ссылку'), () => clipboard.writeText(p.linkURL));
       sep();
     }
     if (p.mediaType === 'image' && isWeb(p.srcURL)) {
-      add('Открыть картинку в новой вкладке', () => this.newTab(p.srcURL));
-      add('Копировать картинку', () => wc.copyImageAt(p.x, p.y));
-      add('Сохранить картинку', () => wc.downloadURL(p.srcURL));
+      add(tr('Открыть картинку в новой вкладке'), () => this.newTab(p.srcURL));
+      add(tr('Копировать картинку'), () => wc.copyImageAt(p.x, p.y));
+      add(tr('Сохранить картинку'), () => wc.downloadURL(p.srcURL));
       sep();
     }
     if (p.isEditable) {
       for (const s of (p.dictionarySuggestions || []).slice(0, 5)) add(s, () => wc.replaceMisspelling(s));
       if (p.misspelledWord) sep();
-      add('Вырезать', () => wc.cut(), p.editFlags.canCut);
-      add('Копировать', () => wc.copy(), p.editFlags.canCopy);
-      add('Вставить', () => wc.paste(), p.editFlags.canPaste);
-      add('Выделить всё', () => wc.selectAll());
+      add(tr('Вырезать'), () => wc.cut(), p.editFlags.canCut);
+      add(tr('Копировать'), () => wc.copy(), p.editFlags.canCopy);
+      add(tr('Вставить'), () => wc.paste(), p.editFlags.canPaste);
+      add(tr('Выделить всё'), () => wc.selectAll());
       sep();
     } else if (p.selectionText) {
       const q = p.selectionText.trim().slice(0, 300);
-      add('Копировать', () => wc.copy());
-      add('Искать в Google: ' + (q.length > 30 ? q.slice(0, 30) + '...' : q), () => this.newTab(SEARCH + encodeURIComponent(q)));
+      add(tr('Копировать'), () => wc.copy());
+      add(tr('Искать в Google: ') + (q.length > 30 ? q.slice(0, 30) + '...' : q), () => this.newTab(SEARCH + encodeURIComponent(q)));
       sep();
     }
-    add('Назад', () => wc.navigationHistory.goBack(), wc.navigationHistory.canGoBack());
-    add('Вперёд', () => wc.navigationHistory.goForward(), wc.navigationHistory.canGoForward());
-    add('Обновить', () => wc.reload());
+    add(tr('Назад'), () => wc.navigationHistory.goBack(), wc.navigationHistory.canGoBack());
+    add(tr('Вперёд'), () => wc.navigationHistory.goForward(), wc.navigationHistory.canGoForward());
+    add(tr('Обновить'), () => wc.reload());
     sep();
-    add('Копировать адрес страницы', () => clipboard.writeText(wc.getURL()));
+    add(tr('Копировать адрес страницы'), () => clipboard.writeText(wc.getURL()));
     Menu.buildFromTemplate(items).popup({ window: this.win });
   }
 

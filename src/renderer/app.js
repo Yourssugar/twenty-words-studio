@@ -39,55 +39,64 @@ function h(tag, props, ...children) {
 }
 
 const ERRORS = {
-  bad_credentials: 'Неверный логин или пароль.',
-  too_many_attempts: 'Слишком много попыток. Подождите 15 минут.',
-  bad_code: 'Код не подходит: опечатка, уже использован или истёк.',
-  login_taken: 'Такой логин уже занят.',
-  bad_login: 'Логин: латиница, цифры, точка, дефис или _, от 3 до 24 символов.',
-  bad_name: 'Имя должно быть от 2 до 32 символов.',
-  weak_password: 'Пароль должен быть от 10 до 128 символов.',
-  blocked: 'Аккаунт заблокирован. Обратитесь к админу.',
-  network: 'Сервер не отвечает. Проверьте адрес сервера и интернет.',
-  stalled: 'Связь пропала посреди ответа.',
-  no_answer: 'Ответ не пришёл. Попробуйте ещё раз.',
-  voice_unavailable: 'Голосовой ввод на сервере выключен.',
-  voice_timeout: 'Сервер слишком долго распознавал запись. Попробуйте покороче.',
-  voice_failed: 'Не удалось распознать запись.',
-  bad_audio: 'Запись не подошла. Попробуйте ещё раз.',
-  timeout: 'Сервер не ответил вовремя.',
-  bad_server_url: 'Адрес сервера должен начинаться с https://. http можно только для 127.0.0.1.',
-  admin_only: 'Нет прав.',
-  forbidden: 'Нет прав.',
-  not_on_self: 'Это действие нельзя применить к себе.',
-  last_admin: 'Нельзя убрать последнего админа.',
-  unauthorized: 'Нужно войти заново.',
-  not_found: 'Не найдено. Возможно, уже удалено.',
-  bad_avatar: 'Не удалось сохранить аватар.',
-  quota_exceeded: 'Лимит ассистента на сегодня исчерпан. Он обновится в полночь, а после 18:00 можно взять из общего остатка, если он есть.',
-  pool_exceeded: 'Общая квота команды на сегодня закончилась. Она обновится в полночь.',
-  disabled: 'Ассистент для вас выключен. Обратитесь к админу.',
-  no_model: 'Админ ещё не назначил модель ассистента.',
-  no_provider: 'На сервере не подключён провайдер ассистента.',
-  provider_auth: 'Ключ API на сервере не подходит. Сообщите админу.',
-  provider_model_unavailable: 'Эта модель недоступна в тарифе провайдера. Выберите другую модель в шапке чата.',
-  provider_rate_limited: 'Провайдер просит подождать. Попробуйте через минуту.',
-  provider_unreachable: 'Сервер не может связаться с провайдером ассистента.',
-  provider_bad_request: 'Провайдер не принял запрос. Возможно, модель недоступна.',
-  provider_error: 'Провайдер ответил ошибкой.',
-  busy: 'Подождите, предыдущий ответ ещё пишется.',
-  cancelled: 'Ответ остановлен.',
-  bad_limit: 'Лимит должен быть числом от 1 000 до 50 000 000.',
-  bad_model: 'Эта модель недоступна.',
-  model_disabled: 'Эта модель для вас закрыта. Выберите другую в шапке чата.',
-  bad_pool: 'Такого котла нет на сервере.',
-  no_images: 'В общих комнатах только текст. Картинки можно в подчатах, личных сообщениях и обсуждениях.',
-  bad_image: 'Картинка не подошла. Нужен png, jpg, webp или gif.',
-  too_many: 'Слишком много за сутки. Попробуйте завтра или удалите лишнее.',
-  ticket_closed: 'По тикету уже есть решение, менять его может только основатель.',
-  month_closed: 'Этот месяц в учёте уже закрыт.',
-  bad_input: 'Проверьте, что всё заполнено правильно.',
+  bad_credentials: tr('Неверный логин или пароль.'),
+  too_many_attempts: tr('Слишком много попыток. Подождите 15 минут.'),
+  bad_code: tr('Код не подходит: опечатка, уже использован или истёк.'),
+  login_taken: tr('Такой логин уже занят.'),
+  bad_login: tr('Логин: латиница, цифры, точка, дефис или _, от 3 до 24 символов.'),
+  bad_name: tr('Имя должно быть от 2 до 32 символов.'),
+  weak_password: tr('Пароль должен быть от 10 до 128 символов.'),
+  blocked: tr('Аккаунт заблокирован. Обратитесь к админу.'),
+  network: tr('Сервер не отвечает. Проверьте адрес сервера и интернет.'),
+  stalled: tr('Связь пропала посреди ответа.'),
+  no_answer: tr('Ответ не пришёл. Попробуйте ещё раз.'),
+  voice_unavailable: tr('Голосовой ввод на сервере выключен.'),
+  voice_timeout: tr('Сервер слишком долго распознавал запись. Попробуйте покороче.'),
+  voice_failed: tr('Не удалось распознать запись.'),
+  bad_audio: tr('Запись не подошла. Попробуйте ещё раз.'),
+  timeout: tr('Сервер не ответил вовремя.'),
+  bad_server_url: tr('Адрес сервера должен начинаться с https://. http можно только для 127.0.0.1.'),
+  admin_only: tr('Нет прав.'),
+  forbidden: tr('Нет прав.'),
+  not_on_self: tr('Это действие нельзя применить к себе.'),
+  last_admin: tr('Нельзя убрать последнего админа.'),
+  unauthorized: tr('Нужно войти заново.'),
+  not_found: tr('Не найдено. Возможно, уже удалено.'),
+  bad_avatar: tr('Не удалось сохранить аватар.'),
+  quota_exceeded: tr('Лимит ассистента на сегодня исчерпан. Он обновится в полночь, а после 18:00 можно взять из общего остатка, если он есть.'),
+  pool_exceeded: tr('Общая квота команды на сегодня закончилась. Она обновится в полночь.'),
+  disabled: tr('Ассистент для вас выключен. Обратитесь к админу.'),
+  no_model: tr('Админ ещё не назначил модель ассистента.'),
+  no_provider: tr('На сервере не подключён провайдер ассистента.'),
+  provider_auth: tr('Ключ API на сервере не подходит. Сообщите админу.'),
+  provider_model_unavailable: tr('Эта модель недоступна в тарифе провайдера. Выберите другую модель в шапке чата.'),
+  provider_rate_limited: tr('Провайдер просит подождать. Попробуйте через минуту.'),
+  provider_unreachable: tr('Сервер не может связаться с провайдером ассистента.'),
+  provider_bad_request: tr('Провайдер не принял запрос. Возможно, модель недоступна.'),
+  provider_error: tr('Провайдер ответил ошибкой.'),
+  busy: tr('Подождите, предыдущий ответ ещё пишется.'),
+  cancelled: tr('Ответ остановлен.'),
+  bad_limit: tr('Лимит должен быть числом от 1 000 до 50 000 000.'),
+  bad_model: tr('Эта модель недоступна.'),
+  model_disabled: tr('Эта модель для вас закрыта. Выберите другую в шапке чата.'),
+  bad_pool: tr('Такого котла нет на сервере.'),
+  no_images: tr('В общих комнатах только текст. Картинки можно в подчатах, личных сообщениях и обсуждениях.'),
+  bad_image: tr('Картинка не подошла. Нужен png, jpg, webp или gif.'),
+  too_many: tr('Слишком много за сутки. Попробуйте завтра или удалите лишнее.'),
+  ticket_closed: tr('По тикету уже есть решение, менять его может только основатель.'),
+  month_closed: tr('Этот месяц в учёте уже закрыт.'),
+  bad_input: tr('Проверьте, что всё заполнено правильно.'),
+  too_many_reactions: tr('На этом сообщении уже слишком много разных реакций.'),
+  queue_full: tr('Без связи накопилось слишком много неотправленного. Подождите, пока оно уйдёт.'),
+  too_long: tr('Запись слишком длинная.'),
+  muted: tr('Модератор запретил вам писать в чат.'),
+  already_reported: tr('Вы уже жаловались на это сообщение.'),
+  already_resolved: tr('По этой жалобе уже приняли решение.'),
+  founder_only: tr('Это может сделать только основатель.'),
+  founder_protected: tr('С основателем так нельзя.'),
 };
-const errText = (code) => ERRORS[code] || (code ? 'Ошибка: ' + code : 'Не получилось. Попробуйте ещё раз.');
+const errText = (code) =>
+  code === 'muted' && typeof mutedText === 'function' ? mutedText() : ERRORS[code] || (code ? tr('Ошибка: ') + code : tr('Не получилось. Попробуйте ещё раз.'));
 
 async function call(promise) {
   const res = await promise;
@@ -107,7 +116,7 @@ function toast(text, kind = '') {
   setTimeout(() => el.remove(), 4300);
 }
 
-function modal({ title, body, ok = 'Да', danger = false, wide = false, single = false }) {
+function modal({ title, body, ok = tr('Да'), danger = false, wide = false, single = false }) {
   return new Promise((resolve) => {
     $('modal-title').textContent = title;
     $('modal-cancel').hidden = single; // single: одна кнопка, просто закрыть
@@ -160,7 +169,7 @@ const COLORS = ['#e9a23b', '#e5534b', '#3fb68b', '#4fa3ff', '#a371f7', '#ff7eb6'
 // Готовые аватарки: список приходит из assets/avatars/avatars.json при запуске.
 let PRESETS = ['robot', 'cat', 'fox', 'owl', 'ghost', 'astronaut', 'wizard', 'knight', 'dragon', 'alien', 'panda', 'frog', 'octopus', 'bunny', 'pumpkin', 'snowman'];
 let AV_LIST = PRESETS.map((id) => ({ id, group: 'base' }));
-let AV_GROUPS = [{ id: 'base', name: 'Основные' }];
+let AV_GROUPS = [{ id: 'base', name: tr('Основные') }];
 studio.app.avatars().then((r) => {
   if (!r.ok || !r.data || !r.data.list.length) return;
   AV_LIST = r.data.list;
@@ -191,27 +200,29 @@ function dayLabel(ts) {
   const today = new Date();
   const y = new Date(today);
   y.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Сегодня';
-  if (d.toDateString() === y.toDateString()) return 'Вчера';
+  if (d.toDateString() === today.toDateString()) return tr('Сегодня');
+  if (d.toDateString() === y.toDateString()) return tr('Вчера');
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 function seenLabel(u) {
-  if (u.online) return 'в сети';
-  if (!u.lastSeen) return 'ещё не заходил';
+  if (u.online) return tr('в сети');
+  if (!u.lastSeen) return tr('ещё не заходил');
   const d = new Date(u.lastSeen);
-  return 'был ' + (new Date().toDateString() === d.toDateString() ? 'сегодня в ' + timeOf(u.lastSeen) : d.toLocaleDateString('ru-RU') + ' ' + timeOf(u.lastSeen));
+  return tr('был ') + (new Date().toDateString() === d.toDateString() ? tr('сегодня в ') + timeOf(u.lastSeen) : d.toLocaleDateString('ru-RU') + ' ' + timeOf(u.lastSeen));
 }
 
 const URL_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
 function linkify(text) {
   const out = [];
   let last = 0;
+  // Свои эмодзи и @упоминания (chatplus.js) рисуются только вне ссылок.
+  const rich = (t) => (typeof richBits === 'function' ? richBits(t) : [t]);
   for (const m of text.matchAll(URL_RE)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m.index > last) out.push(...rich(text.slice(last, m.index)));
     out.push(h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer', text: m[0] }));
     last = m.index + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(...rich(text.slice(last)));
   return out;
 }
 
@@ -231,6 +242,7 @@ const S = {
   room: 'work',
   msgs: new Map(), // room -> Map(id -> message)
   more: new Map(), // room -> есть ли более старые
+  stale: new Set(), // комнаты, чья история из кэша или до переподключения: перечитать при открытии
   loading: false,
   status: 'offline',
   typing: new Map(), // room -> { user, until }
@@ -245,7 +257,8 @@ function setAuthMode(mode) {
   authMode = mode;
   for (const b of document.querySelectorAll('.seg-btn')) b.classList.toggle('is-on', b.dataset.mode === mode);
   for (const el of document.querySelectorAll('[data-only="register"]')) el.hidden = mode !== 'register';
-  $('auth-go').textContent = mode === 'login' ? 'Войти' : 'Продолжить';
+  $('auth-go').textContent = mode === 'login' ? tr('Войти') : tr('Продолжить');
+  $('auth-forgot').hidden = mode !== 'login';
   $('f-pass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('auth-error').textContent = '';
 }
@@ -306,7 +319,7 @@ async function openLegal(tab = 'privacy') {
       if (t === 'licenses') {
         const pre = h('pre', { class: 'legal-pre' });
         pre.textContent = await call(studio.app.legal('ofl'));
-        content.append(h('details', { class: 'legal-ofl' }, h('summary', { text: 'Полный текст SIL Open Font License 1.1' }), pre));
+        content.append(h('details', { class: 'legal-ofl' }, h('summary', { text: tr('Полный текст SIL Open Font License 1.1') }), pre));
       }
     } catch (err) {
       content.append(h('p', { class: 'muted', text: errText(err.code) }));
@@ -314,11 +327,11 @@ async function openLegal(tab = 'privacy') {
     content.scrollTop = 0;
   };
   const tabs = h('div', { class: 'seg seg-inline' },
-    h('button', { class: 'seg-btn', type: 'button', text: 'Конфиденциальность', dataset: { t: 'privacy' }, onclick: () => show('privacy') }),
-    h('button', { class: 'seg-btn', type: 'button', text: 'Лицензии', dataset: { t: 'licenses' }, onclick: () => show('licenses') }));
+    h('button', { class: 'seg-btn', type: 'button', text: tr('Конфиденциальность'), dataset: { t: 'privacy' }, onclick: () => show('privacy') }),
+    h('button', { class: 'seg-btn', type: 'button', text: tr('Лицензии'), dataset: { t: 'licenses' }, onclick: () => show('licenses') }));
   body.append(tabs, content);
   show(tab);
-  await modal({ title: 'Данные и лицензии', body, ok: 'Закрыть', wide: true, single: true });
+  await modal({ title: tr('Данные и лицензии'), body, ok: tr('Закрыть'), wide: true, single: true });
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-legal]');
@@ -329,7 +342,7 @@ $('auth-server-save').addEventListener('click', async () => {
   try {
     const s = await call(studio.settings.set({ serverUrl: $('f-server').value }));
     $('auth-server-url').textContent = s.serverUrl;
-    toast('Сервер сохранён');
+    toast(tr('Сервер сохранён'));
   } catch (err) {
     $('auth-error').textContent = errText(err.code);
   }
@@ -348,6 +361,9 @@ async function enterApp() {
 // После согласия с правилами (или если принимать нечего).
 async function afterRules() {
   setView(S.view);
+  // Без сети: сразу показать сохранённую переписку и неотправленное.
+  if (typeof loadChatCache === 'function') await loadChatCache();
+  if (typeof loadPendingFromDisk === 'function') loadPendingFromDisk();
   setStatus(await call(studio.chat.connect()));
   // Напоминание о скриншотах, когда уже известно, кто вошёл (основателю ещё очередь проверки).
   setTimeout(() => typeof contribRemind === 'function' && contribRemind(), 2500);
@@ -395,6 +411,8 @@ function setView(view) {
   if (view === 'bugs' && typeof openBugs === 'function') openBugs();
   if (view === 'materials' && typeof openMaterials === 'function') openMaterials();
   if (view === 'chat') {
+    // Переписку рисовали, пока раздел был скрыт: прокрутка тогда не срабатывает.
+    if ($('log').scrollTop === 0) renderLog({ stick: true });
     markRead();
     $('composer-text').focus();
   }
@@ -405,7 +423,7 @@ function setStatus(status) {
   S.status = status;
   const el = $('conn');
   el.dataset.state = status;
-  el.querySelector('span').textContent = { online: 'в сети', connecting: 'подключение...', reconnecting: 'нет связи, переподключаюсь...', offline: 'нет связи' }[status] || status;
+  el.querySelector('span').textContent = { online: tr('в сети'), connecting: tr('подключение...'), reconnecting: tr('нет связи, переподключаюсь...'), offline: tr('нет связи') }[status] || status;
 }
 
 // Система сообщила, что сеть вернулась: не ждём паузы переподключения.
@@ -415,7 +433,9 @@ studio.chat.onStatus(setStatus);
 studio.auth.onSignedOut(() => {
   S.me = null;
   S.msgs.clear();
-  toast('Сеанс закончился. Войдите снова.');
+  S.stale.clear();
+  CHAT_PENDING.clear();
+  toast(tr('Сеанс закончился. Войдите снова.'));
   showAuth();
 });
 studio.chat.onOpenRoom((room) => {
@@ -441,10 +461,10 @@ studio.chat.onEvent((ev) => {
     case 'ready':
       S.me = ev.me;
       S.users = new Map(ev.users.map((u) => [u.id, u]));
-      S.rooms = new Map(ev.rooms.map((r) => [r.id, r]));
-      // После переподключения история могла устареть: перечитываем открытую комнату.
-      S.msgs.clear();
-      S.more.clear();
+      S.rooms = new Map(ev.rooms.map((r) => [r.id, roomLocal(r)]));
+      // После переподключения история могла устареть: открытую комнату перечитываем сразу,
+      // остальные при открытии. До тех пор видно то, что было (и что сохранено на диске).
+      for (const k of S.msgs.keys()) S.stale.add(k);
       $('rail-admin').hidden = S.me.role !== 'admin';
       renderMeBadge();
       if (typeof coreStart === 'function') coreStart(); // Юна ждала, пока станет известно, кто вошёл
@@ -482,6 +502,8 @@ studio.chat.onEvent((ev) => {
       const list = S.msgs.get(ev.m.room);
       if (list && list.has(ev.m.id)) {
         list.set(ev.m.id, ev.m);
+        // Цитаты этого сообщения в ответах тоже меняются.
+        for (const m of list.values()) if (m.reply && m.reply.id === ev.m.id) m.reply = { ...m.reply, text: ev.m.text.length > 140 ? ev.m.text.slice(0, 140) + '...' : ev.m.text };
         if (ev.m.room === S.room) renderLog();
       }
       break;
@@ -489,7 +511,9 @@ studio.chat.onEvent((ev) => {
 
     case 'delete': {
       const list = S.msgs.get(ev.room);
+      if (list) for (const m of list.values()) if (m.reply && m.reply.id === ev.id) m.reply = { id: ev.id, user: m.reply.user, gone: true };
       if (list && list.delete(ev.id) && ev.room === S.room) renderLog();
+      if (typeof CP !== 'undefined' && CP.reply && CP.reply.id === ev.id) cancelReply();
       break;
     }
 
@@ -573,8 +597,8 @@ studio.chat.onEvent((ev) => {
       break;
 
     case 'error':
-      if (ev.code === 'rate_limited') toast('Слишком часто. Подождите пару секунд.');
-      else if (ev.code === 'no_access') toast('Нет доступа к этой переписке.');
+      if (ev.code === 'rate_limited') toast(tr('Слишком часто. Подождите пару секунд.'));
+      else if (ev.code === 'no_access') toast(tr('Нет доступа к этой переписке.'));
       else if (ev.code !== 'empty') toast(errText(ev.code));
       break;
   }
@@ -582,12 +606,15 @@ studio.chat.onEvent((ev) => {
 
 // ---------- боковая панель ----------
 
+// Названия общих комнат приходят с сервера по-русски: по-английски показываем перевод.
+const roomLocal = (r) => (r.kind === 'public' && r.title ? { ...r, title: tr(r.title) } : r);
+
 function roomTitle(id) {
   const r = S.rooms.get(id);
   if (r && (r.kind === 'public' || r.kind === 'sub')) return r.title;
   if (id.startsWith('dm:')) {
     const u = S.users.get(peerOf(id));
-    return u ? u.name : 'Личная переписка';
+    return u ? u.name : tr('Личная переписка');
   }
   return id;
 }
@@ -606,9 +633,10 @@ function renderSide() {
         h('button', { class: 'item' + (r.id === S.room ? ' is-on' : ''), onclick: () => openRoom(r.id) },
           h('span', { class: 'hash', text: '#' }),
           h('span', { class: 'item-name', text: r.title }),
+          r.mentions ? h('span', { class: 'badge badge-at', title: tr('Вас упомянули'), text: '@' }) : null,
           r.unread ? h('span', { class: 'badge', text: r.unread > 99 ? '99+' : r.unread }) : null,
         ),
-        h('button', { class: 'item-add', type: 'button', title: 'Новый подчат в "' + r.title + '"', text: '+', onclick: () => addSubroom(r.id) }),
+        h('button', { class: 'item-add', type: 'button', title: tr('Новый подчат в "') + r.title + '"', text: '+', onclick: () => addSubroom(r.id) }),
       ),
     );
     // Подчаты этой комнаты, по алфавиту.
@@ -617,6 +645,7 @@ function renderSide() {
         h('button', { class: 'item item-sub' + (sr.id === S.room ? ' is-on' : ''), onclick: () => openRoom(sr.id) },
           h('span', { class: 'hash', text: '-' }),
           h('span', { class: 'item-name', text: sr.title }),
+          sr.mentions ? h('span', { class: 'badge badge-at', title: tr('Вас упомянули'), text: '@' }) : null,
           sr.unread ? h('span', { class: 'badge', text: sr.unread > 99 ? '99+' : sr.unread }) : null,
         ),
       );
@@ -625,7 +654,7 @@ function renderSide() {
   const people = $('people-list');
   people.innerHTML = '';
   const others = [...S.users.values()].filter((u) => u.id !== S.me.id).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name, 'ru'));
-  if (!others.length) people.append(h('div', { class: 'side-empty', text: 'Пока никого. Пригласите команду в разделе Админ.' }));
+  if (!others.length) people.append(h('div', { class: 'side-empty', text: tr('Пока никого. Пригласите команду в разделе Админ.') }));
   for (const u of others) {
     const id = dmId(S.me.id, u.id);
     const r = S.rooms.get(id);
@@ -633,7 +662,7 @@ function renderSide() {
       h('button', { class: 'item' + (id === S.room ? ' is-on' : ''), onclick: () => openRoom(id) },
         h('span', { class: 'presence' + (u.online ? ' on' : '') }, avatar(u, 26)),
         h('span', { class: 'item-name', text: u.name }),
-        u.role === 'admin' ? h('span', { class: 'tag', text: 'админ' }) : null,
+        u.role === 'admin' ? h('span', { class: 'tag', text: tr('админ') }) : null,
         r && r.unread ? h('span', { class: 'badge', text: r.unread }) : null,
       ),
     );
@@ -656,19 +685,19 @@ function renderHeader() {
   const r = S.rooms.get(S.room);
   const tools = $('chat-tools');
   tools.innerHTML = '';
-  if (S.room === 'work') sub = 'задачи, решения; только текст, картинки в подчатах';
-  else if (S.room === 'free') sub = 'всё остальное; только текст, картинки в подчатах';
+  if (S.room === 'work') sub = tr('задачи, решения; только текст, картинки в подчатах');
+  else if (S.room === 'free') sub = tr('всё остальное; только текст, картинки в подчатах');
   else if (r && r.kind === 'sub') {
     const parent = S.rooms.get(r.parent);
-    sub = 'подчат в "' + (parent ? parent.title : r.parent) + '"';
-    if (S.me.founder || r.by === S.me.id) tools.append(h('button', { class: 'btn btn-s', type: 'button', text: 'Переименовать', onclick: () => renameSubroom(r) }));
-    if (S.me.founder) tools.append(h('button', { class: 'btn btn-s btn-danger', type: 'button', text: 'Удалить подчат', onclick: () => deleteSubroom(r) }));
+    sub = tr('подчат в "') + (parent ? parent.title : r.parent) + '"';
+    if (S.me.founder || r.by === S.me.id) tools.append(h('button', { class: 'btn btn-s', type: 'button', text: tr('Переименовать'), onclick: () => renameSubroom(r) }));
+    if (S.me.founder) tools.append(h('button', { class: 'btn btn-s btn-danger', type: 'button', text: tr('Удалить подчат'), onclick: () => deleteSubroom(r) }));
   } else {
     const u = S.users.get(peerOf(S.room));
     sub = u ? seenLabel(u) : '';
   }
   $('chat-sub').textContent = sub;
-  $('composer-text').placeholder = 'Сообщение: ' + roomTitle(S.room);
+  $('composer-text').placeholder = tr('Сообщение: ') + roomTitle(S.room);
   const imgOk = imagesAllowedIn(S.room);
   $('composer-img').hidden = !imgOk;
   if (!imgOk && chatAttach.count) chatAttach.clear();
@@ -679,7 +708,7 @@ async function checkServerVersion() {
   try {
     const r = await call(studio.app.server());
     if (r.old || (!r.version && !r.unknown)) {
-      const el = h('div', { class: 'toast toast-warn' }, h('span', { text: 'Сервер версии ' + (r.version || 'старше 0.9.0') + ', а приложению нужен ' + r.need + '. Подчаты, картинки, баги и материалы не заработают, пока сервер не обновят (ПАМЯТКА, "Обновить сервер").' }));
+      const el = h('div', { class: 'toast toast-warn' }, h('span', { text: tr('Сервер версии ') + (r.version || tr('старше 0.9.0')) + tr(', а приложению нужен ') + r.need + tr('. Ответы, реакции, голосовые, поиск и упоминания не заработают, пока сервер не обновят (ПАМЯТКА, "Обновить сервер").') }));
       $('toasts').append(el);
       setTimeout(() => el.remove(), 20000);
     }
@@ -695,7 +724,7 @@ function onSubroomEvent(ev) {
     S.rooms.delete(ev.room);
     S.msgs.delete(ev.room);
     if (S.room === ev.room) {
-      toast('Подчат удалён.');
+      toast(tr('Подчат удалён.'));
       openRoom('work');
     }
   } else if (ev.s) {
@@ -708,7 +737,7 @@ function onSubroomEvent(ev) {
 }
 
 function subroomForm(title, value) {
-  const input = h('input', { maxlength: '60', placeholder: 'Например: Монтаж ролика про игру', value: value || '' });
+  const input = h('input', { maxlength: '60', placeholder: tr('Например: Монтаж ролика про игру'), value: value || '' });
   setTimeout(() => input.focus(), 30);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('modal-ok').click();
@@ -718,8 +747,8 @@ function subroomForm(title, value) {
 
 async function addSubroom(parent) {
   const pr = S.rooms.get(parent);
-  const f = subroomForm('Подчат в "' + (pr ? pr.title : parent) + '". В нём можно отправлять картинки. Создать может любой, удалить только основатель.');
-  if (!(await modal({ title: 'Новый подчат', body: f.body, ok: 'Создать' })) || !f.input.value.trim()) return;
+  const f = subroomForm(tr('Подчат в "') + (pr ? pr.title : parent) + tr('". В нём можно отправлять картинки. Создать может любой, удалить только основатель.'));
+  if (!(await modal({ title: tr('Новый подчат'), body: f.body, ok: tr('Создать') })) || !f.input.value.trim()) return;
   try {
     const sr = await call(studio.subrooms.add(parent, f.input.value.trim()));
     onSubroomEvent({ op: 'add', s: sr });
@@ -731,8 +760,8 @@ async function addSubroom(parent) {
 }
 
 async function renameSubroom(r) {
-  const f = subroomForm('Новое название подчата.', r.title);
-  if (!(await modal({ title: 'Переименовать подчат', body: f.body, ok: 'Сохранить' })) || !f.input.value.trim()) return;
+  const f = subroomForm(tr('Новое название подчата.'), r.title);
+  if (!(await modal({ title: tr('Переименовать подчат'), body: f.body, ok: tr('Сохранить') })) || !f.input.value.trim()) return;
   try {
     onSubroomEvent({ op: 'edit', s: await call(studio.subrooms.rename(Number(r.id.slice(4)), f.input.value.trim())) });
   } catch (err) {
@@ -741,7 +770,7 @@ async function renameSubroom(r) {
 }
 
 async function deleteSubroom(r) {
-  if (!(await modal({ title: 'Удалить подчат "' + r.title + '"?', body: 'Удалятся все сообщения и картинки в нём. Вернуть не получится.', ok: 'Удалить', danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить подчат "') + r.title + '"?', body: tr('Удалятся все сообщения и картинки в нём. Вернуть не получится.'), ok: tr('Удалить'), danger: true }))) return;
   try {
     await call(studio.subrooms.remove(Number(r.id.slice(4))));
     onSubroomEvent({ op: 'delete', room: r.id });
@@ -755,7 +784,7 @@ function renderTyping() {
   const el = $('typing');
   if (t && t.until > Date.now() && t.user !== S.me.id) {
     const u = S.users.get(t.user);
-    el.textContent = (u ? u.name : 'Кто-то') + ' печатает...';
+    el.textContent = (u ? u.name : tr('Кто-то')) + tr(' печатает...');
   } else {
     el.textContent = '';
   }
@@ -764,6 +793,7 @@ function renderTyping() {
 // ---------- сообщения ----------
 
 async function openRoom(id) {
+  if (S.room !== id && typeof CP !== 'undefined' && CP.reply) cancelReply();
   S.room = id;
   S.editing = 0;
   if (!S.rooms.has(id) && id.startsWith('dm:')) S.rooms.set(id, { id, kind: 'dm', peer: peerOf(id), unread: 0 });
@@ -773,9 +803,27 @@ async function openRoom(id) {
   if (!S.msgs.has(id)) {
     $('log').innerHTML = '';
     await loadHistory(id);
+  } else if (S.stale.has(id)) {
+    renderLog({ stick: true });
+    await refreshRoom(id);
+    if (S.room !== id) return;
   }
   renderLog({ stick: true });
   markRead();
+}
+
+// Перечитать последнюю страницу комнаты поверх того, что уже показано.
+async function refreshRoom(room) {
+  try {
+    const r = await call(studio.api.messages(room));
+    mergeFresh(room, r.messages);
+    S.stale.delete(room);
+    if (r.messages.length < 50) S.more.set(room, false);
+    else if (!S.more.has(room)) S.more.set(room, true);
+    saveCacheSoon();
+  } catch {
+    /* нет связи: остаётся сохранённое */
+  }
 }
 
 async function loadHistory(room, before) {
@@ -787,8 +835,12 @@ async function loadHistory(room, before) {
     for (const m of r.messages) list.set(m.id, m);
     S.msgs.set(room, list);
     S.more.set(room, r.messages.length === 50);
+    if (!before) S.stale.delete(room);
+    saveCacheSoon();
   } catch (err) {
-    toast(errText(err.code));
+    if (err.code === 'network' || err.code === 'timeout') {
+      if (!before) toast(tr('Нет связи: переписка загрузится, когда сеть вернётся.'));
+    } else toast(errText(err.code));
   } finally {
     S.loading = false;
   }
@@ -799,8 +851,9 @@ function markRead() {
   const list = S.msgs.get(S.room);
   if (!r || !list || !list.size) return;
   const last = Math.max(...list.keys());
-  if (r.unread) {
+  if (r.unread || r.mentions) {
     r.unread = 0;
+    r.mentions = 0;
     renderSide();
   }
   studio.chat.send({ t: 'read', room: S.room, id: last });
@@ -814,9 +867,9 @@ function renderLog({ stick = false } = {}) {
   const list = [...(S.msgs.get(S.room) || new Map()).values()].sort((a, b) => a.id - b.id);
   log.innerHTML = '';
 
-  if (S.more.get(S.room)) log.append(h('div', { class: 'log-more', text: 'Прокрутите вверх, чтобы загрузить раньше' }));
+  if (S.more.get(S.room)) log.append(h('div', { class: 'log-more', text: tr('Прокрутите вверх, чтобы загрузить раньше') }));
   if (!list.length) {
-    log.append(h('div', { class: 'log-empty' }, h('div', { text: 'Здесь пока тихо.' }), h('div', { class: 'muted', text: 'Напишите первое сообщение.' })));
+    log.append(h('div', { class: 'log-empty' }, h('div', { text: tr('Здесь пока тихо.') }), h('div', { class: 'muted', text: tr('Напишите первое сообщение.') })));
   }
 
   let prev = null;
@@ -832,15 +885,20 @@ function renderLog({ stick = false } = {}) {
 }
 
 function renderMessage(m, compact) {
-  const u = S.users.get(m.user) || { name: 'Удалённый пользователь' };
+  const u = S.users.get(m.user) || { name: tr('Удалённый пользователь') };
   const mine = m.user === S.me.id;
   const canDelete = mine || S.me.role === 'admin';
-  const row = h('div', { class: 'msg' + (compact ? ' compact' : '') + (mine ? ' mine' : ''), dataset: { id: m.id } });
+  const canEdit = mine && !m.sticker && !m.voice;
+  const mention = !mine && typeof mentionsMe === 'function' && mentionsMe(m.text);
+  // Ответ всегда с шапкой: иначе цитата прилипает к предыдущему сообщению.
+  if (m.reply) compact = false;
+  const row = h('div', { class: 'msg' + (compact ? ' compact' : '') + (mine ? ' mine' : '') + (mention ? ' is-mention' : ''), dataset: { id: m.id } });
   row.append(compact ? h('span', { class: 'msg-time-side', text: timeOf(m.ts) }) : avatar(u, 36));
   const body = h('div', { class: 'msg-body' });
   if (!compact) {
     body.append(h('div', { class: 'msg-head' }, h('span', { class: 'msg-name', text: u.name }), h('span', { class: 'msg-time', text: timeOf(m.ts) })));
   }
+  if (typeof replyQuote === 'function') body.append(replyQuote(m));
   if (S.editing === m.id) {
     const ta = h('textarea', { class: 'edit-box', rows: 2 });
     ta.value = m.text;
@@ -851,42 +909,59 @@ function renderMessage(m, compact) {
         if (text && text !== m.text) studio.chat.send({ t: 'edit', id: m.id, text });
         S.editing = 0;
         renderLog();
+        $('composer-text').focus();
       } else if (e.key === 'Escape') {
         S.editing = 0;
         renderLog();
+        $('composer-text').focus();
       }
     });
-    body.append(ta, h('div', { class: 'muted small', text: 'Enter сохранить, Esc отмена' }));
+    body.append(ta, h('div', { class: 'muted small', text: tr('Enter сохранить, Esc отмена') }));
     setTimeout(() => {
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
     });
   } else {
-    if (m.text || m.edited) body.append(h('div', { class: 'msg-text' }, linkify(m.text), m.edited ? h('span', { class: 'edited', text: ' (изменено)' }) : null));
+    if (m.sticker) body.append(stickerView(m.sticker));
+    const big = typeof emojiOnly === 'function' && emojiOnly(m.text);
+    if (m.text || m.edited) body.append(h('div', { class: 'msg-text' + (big ? ' is-big' : '') }, linkify(m.text), m.edited ? h('span', { class: 'edited', text: tr(' (изменено)') }) : null));
+    if (m.voice) body.append(...voiceView(m));
     const imgs = msgImages(m);
     if (imgs) body.append(imgs);
     if (m.snap && typeof snapCard === 'function') body.append(snapCard(m.snap));
+    body.append(reactionsRow(m));
   }
   row.append(body);
-  const say = !mine && m.text && typeof sayButton === 'function';
+  const sayText = m.text || (m.voice && m.voice.text) || '';
+  const say = !mine && sayText && typeof sayButton === 'function';
   if (say) sayWatch(row, 'm' + m.id);
-  if (S.editing !== m.id && (mine || canDelete || say)) {
+  if (S.editing !== m.id) {
     row.append(
       h('div', { class: 'msg-actions' },
-        say ? sayButton('m' + m.id, (S.users.get(m.user) ? S.users.get(m.user).name + ': ' : '') + m.text) : null,
-        mine ? h('button', { class: 'mini', title: 'Изменить', text: 'изменить', onclick: () => { S.editing = m.id; renderLog(); } }) : null,
-        canDelete ? h('button', { class: 'mini', title: 'Удалить', text: 'удалить', onclick: () => deleteMessage(m) }) : null,
+        h('button', { class: 'mini', title: tr('Реакция'), text: tr('реакция'), onclick: (e) => openReactPicker(m, e.currentTarget) }),
+        h('button', { class: 'mini', title: tr('Ответить на это сообщение'), text: tr('ответить'), onclick: () => startReply(m) }),
+        say ? sayButton('m' + m.id, (S.users.get(m.user) ? S.users.get(m.user).name + ': ' : '') + sayText) : null,
+        canEdit ? h('button', { class: 'mini', title: tr('Изменить'), text: tr('изменить'), onclick: () => { S.editing = m.id; renderLog(); } }) : null,
+        canDelete ? h('button', { class: 'mini', title: tr('Удалить'), text: tr('удалить'), onclick: () => deleteMessage(m) }) : null,
+        !mine && typeof complainMessage === 'function' ? h('button', { class: 'mini', title: tr('Пожаловаться админам'), text: tr('пожаловаться'), onclick: () => complainMessage(m) }) : null,
       ),
     );
   }
+  // Двойной щелчок по сообщению: ответить.
+  row.addEventListener('dblclick', (e) => {
+    if (S.editing || e.target.closest('button, a, textarea, .msg-images, .vm')) return;
+    window.getSelection().removeAllRanges();
+    startReply(m);
+  });
   return row;
 }
 
 async function deleteMessage(m) {
-  const pics = m.images && m.images.length ? 'Картинок: ' + m.images.length + ', они тоже удалятся.' : '';
-  const text = (m.text.length > 200 ? m.text.slice(0, 200) + '...' : m.text) + (m.text && pics ? '\n\n' : '') + pics;
-  const yes = await modal({ title: 'Удалить сообщение?', body: text, ok: 'Удалить', danger: true });
-  if (yes && !(await call(studio.chat.send({ t: 'delete', id: m.id })))) toast('Нет связи с сервером.');
+  const pics = m.images && m.images.length ? tr('Картинок: ') + m.images.length + tr(', они тоже удалятся.') : '';
+  const what = m.sticker ? tr('Стикер.') : m.voice ? tr('Голосовое сообщение ') + clipDur(m.voice.dur) + '.' : '';
+  const text = what + (m.text.length > 200 ? m.text.slice(0, 200) + '...' : m.text) + (m.text && pics ? '\n\n' : '') + pics;
+  const yes = await modal({ title: tr('Удалить сообщение?'), body: text, ok: tr('Удалить'), danger: true });
+  if (yes && !(await call(studio.chat.send({ t: 'delete', id: m.id })))) toast(tr('Нет связи с сервером.'));
 }
 
 $('log').addEventListener('scroll', async () => {
@@ -931,7 +1006,9 @@ $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = composer.value.trim();
   if (!text && !chatAttach.count) return;
-  if (!(await sendWithImages(S.room, text, chatAttach))) return;
+  const reply = CP.reply && CP.reply.room === S.room ? CP.reply.id : 0;
+  if (!(await sendWithImages(S.room, text, chatAttach, { reply }))) return;
+  if (reply) cancelReply();
   composer.value = '';
   lastTyping = 0;
   autosize();
@@ -947,6 +1024,7 @@ async function loadAdmin() {
     renderAdminInvites(invites);
     if (typeof loadAdminAI === 'function') loadAdminAI();
     if (typeof loadAdminRules === 'function') loadAdminRules();
+    if (typeof loadComplaints === 'function') loadComplaints();
     if (S.me.founder) loadStorage();
   } catch (err) {
     toast(errText(err.code));
@@ -955,9 +1033,9 @@ async function loadAdmin() {
 
 // Место на сервере: картинки чатов, скриншоты, история исправлений, база, диск.
 function fmtBytes(n) {
-  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(1).replace('.', ',') + ' ГБ';
-  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1).replace('.', ',') + ' МБ';
-  return Math.round(n / 1024) + ' КБ';
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(1).replace('.', ',') + tr(' ГБ');
+  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1).replace('.', ',') + tr(' МБ');
+  return Math.round(n / 1024) + tr(' КБ');
 }
 
 async function loadStorage() {
@@ -968,22 +1046,23 @@ async function loadStorage() {
     const s = await call(studio.tickets.storage());
     const g = (x) => x || { files: 0, bytes: 0 };
     const rows = [
-      ['Картинки в подчатах', g(s.chat.sub), 'живут, пока жив подчат'],
-      ['Картинки в личных сообщениях', g(s.chat.dm), 'удаляются вместе с сообщением'],
-      ['Картинки в обсуждениях карточек', g(s.chat.card), 'удаляются вместе с карточкой'],
-      ['Скриншоты тикетов', g(s.chat.ticket), s.rejected ? 'отклонённых тикетов со скриншотами: ' + s.rejected + ', уедут через 7 дней после решения' : ''],
-      ['Загружены, но не отправлены', g(s.chat.loose), 'стираются через сутки'],
-      ['Скриншоты отчётов', s.shots, 'копия в R2, shots/'],
-      ['История исправлений', s.fixes, 'копия в R2, fixes/; на сервере ссылки на те же файлы, место почти не занимают'],
-      ['Ждут отправки в R2 и удаления', s.trash, 'уйдут ночью в studio/deleted-tickets/'],
+      [tr('Картинки в подчатах'), g(s.chat.sub), tr('живут, пока жив подчат')],
+      [tr('Картинки в личных сообщениях'), g(s.chat.dm), tr('удаляются вместе с сообщением')],
+      [tr('Картинки в обсуждениях карточек'), g(s.chat.card), tr('удаляются вместе с карточкой')],
+      [tr('Скриншоты тикетов'), g(s.chat.ticket), s.rejected ? tr('отклонённых тикетов со скриншотами: ') + s.rejected + tr(', уедут через 7 дней после решения') : ''],
+      [tr('Загружены, но не отправлены'), g(s.chat.loose), tr('стираются через сутки')],
+      [tr('Голосовые сообщения'), g(s.voice), tr('удаляются вместе с сообщением, около 4 КБ на секунду')],
+      [tr('Скриншоты отчётов'), s.shots, tr('копия в R2, shots/')],
+      [tr('История исправлений'), s.fixes, tr('копия в R2, fixes/; на сервере ссылки на те же файлы, место почти не занимают')],
+      [tr('Ждут отправки в R2 и удаления'), s.trash, tr('уйдут ночью в studio/deleted-tickets/')],
     ];
     const chatTotal = Object.values(s.chat).reduce((a, x) => a + x.bytes, 0);
     box.innerHTML = '';
     box.append(
       h('div', { class: 'tiles storage-tiles' },
-        h('div', { class: 'tile' }, h('div', { class: 'muted small', text: 'Картинки чатов' }), h('div', { class: 'tile-num', text: fmtBytes(chatTotal) })),
-        h('div', { class: 'tile' }, h('div', { class: 'muted small', text: 'База' }), h('div', { class: 'tile-num', text: fmtBytes(s.db) })),
-        s.total ? h('div', { class: 'tile' }, h('div', { class: 'muted small', text: 'Свободно на диске' }), h('div', { class: 'tile-num', text: fmtBytes(s.free) }), h('div', { class: 'muted small', text: 'из ' + fmtBytes(s.total) })) : null),
+        h('div', { class: 'tile' }, h('div', { class: 'muted small', text: tr('Картинки чатов') }), h('div', { class: 'tile-num', text: fmtBytes(chatTotal) })),
+        h('div', { class: 'tile' }, h('div', { class: 'muted small', text: tr('База') }), h('div', { class: 'tile-num', text: fmtBytes(s.db) })),
+        s.total ? h('div', { class: 'tile' }, h('div', { class: 'muted small', text: tr('Свободно на диске') }), h('div', { class: 'tile-num', text: fmtBytes(s.free) }), h('div', { class: 'muted small', text: tr('из ') + fmtBytes(s.total) })) : null),
       h('table', { class: 'table storage-table' },
         h('tbody', {}, ...rows.map(([name, x, note]) => h('tr', {},
           h('td', {}, h('div', { text: name }), note ? h('div', { class: 'muted small', text: note }) : null),
@@ -1005,14 +1084,14 @@ function showCode(label, code) {
 }
 $('code-copy').addEventListener('click', async () => {
   await call(studio.app.copy($('code-value').textContent));
-  toast('Код скопирован');
+  toast(tr('Код скопирован'));
 });
 
 $('invite-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const r = await call(studio.admin.createInvite($('inv-name').value.trim(), $('inv-role').value, Number($('inv-days').value)));
-    showCode(`Приглашение: ${r.name} (${r.role === 'admin' ? 'админ' : 'участник'}), ${r.days} дн.`, r.code);
+    showCode(tr('Приглашение: {0} ({1}), {2} дн.', r.name, r.role === 'admin' ? tr('админ') : tr('участник'), r.days), r.code);
     $('inv-name').value = '';
     loadAdmin();
   } catch (err) {
@@ -1022,11 +1101,11 @@ $('invite-form').addEventListener('submit', async (e) => {
 
 async function adminAction(u, action) {
   const labels = {
-    block: [`Блокировка: ${u.name}`, 'Человек сразу выйдет из чата и не сможет войти, пока вы не снимете блокировку. Сообщения останутся.', 'Заблокировать', true],
-    unblock: [`Снять блокировку: ${u.name}`, 'Человек снова сможет войти со своим паролем.', 'Разблокировать', false],
-    reset: [`Сброс пароля: ${u.name}`, 'Будет создан код сброса на 2 дня. Старый пароль работает, пока код не использован.', 'Создать код', false],
-    makeAdmin: [`Права админа: ${u.name}`, 'Админ может приглашать, блокировать и удалять людей.', 'Сделать админом', false],
-    makeMember: [`Снять права админа: ${u.name}`, 'Человек останется в команде как обычный участник.', 'Снять права', false],
+    block: [tr('Блокировка: {0}', u.name), tr('Человек сразу выйдет из чата и не сможет войти, пока вы не снимете блокировку. Сообщения останутся.'), tr('Заблокировать'), true],
+    unblock: [tr('Снять блокировку: {0}', u.name), tr('Человек снова сможет войти со своим паролем.'), tr('Разблокировать'), false],
+    reset: [tr('Сброс пароля: {0}', u.name), tr('Будет создан код сброса на 2 дня. Старый пароль работает, пока код не использован.'), tr('Создать код'), false],
+    makeAdmin: [tr('Права админа: {0}', u.name), tr('Админ может приглашать, блокировать и удалять людей.'), tr('Сделать админом'), false],
+    makeMember: [tr('Снять права админа: {0}', u.name), tr('Человек останется в команде как обычный участник.'), tr('Снять права'), false],
   };
   const [title, body, ok, danger] = labels[action];
   if (!(await modal({ title, body, ok, danger }))) return;
@@ -1035,7 +1114,7 @@ async function adminAction(u, action) {
       await call(studio.admin.userAction(u.id, 'role', action === 'makeAdmin' ? 'admin' : 'member'));
     } else {
       const r = await call(studio.admin.userAction(u.id, action));
-      if (action === 'reset') showCode(`Код сброса пароля: ${u.name} (${u.login}), 2 дн.`, r.code);
+      if (action === 'reset') showCode(tr('Код сброса пароля: {0} ({1}), 2 дн.', u.name, u.login), r.code);
     }
     loadAdmin();
   } catch (err) {
@@ -1046,19 +1125,19 @@ async function adminAction(u, action) {
 async function adminDelete(u) {
   const input = h('input', { placeholder: u.login, spellcheck: 'false' });
   const body = h('div', {},
-    h('p', { text: 'Сотрутся все сообщения этого человека и все личные переписки с ним. Вернуть их будет нельзя.' }),
-    h('p', { class: 'muted', text: 'Если нужно просто закрыть доступ, лучше заблокировать.' }),
-    h('label', { class: 'field' }, h('span', { text: `Для подтверждения введите логин: ${u.login}` }), input),
+    h('p', { text: tr('Сотрутся все сообщения этого человека и все личные переписки с ним. Вернуть их будет нельзя.') }),
+    h('p', { class: 'muted', text: tr('Если нужно просто закрыть доступ, лучше заблокировать.') }),
+    h('label', { class: 'field' }, h('span', { text: tr('Для подтверждения введите логин: {0}', u.login) }), input),
   );
   setTimeout(() => input.focus());
-  if (!(await modal({ title: `Удаление: ${u.name}`, body, ok: 'Удалить навсегда', danger: true }))) return;
+  if (!(await modal({ title: tr('Удаление: {0}', u.name), body, ok: tr('Удалить навсегда'), danger: true }))) return;
   if (input.value.trim().toLowerCase() !== u.login) {
-    toast('Логин не совпал, удаление отменено.');
+    toast(tr('Логин не совпал, удаление отменено.'));
     return;
   }
   try {
     await call(studio.admin.deleteUser(u.id));
-    toast(`${u.name} удалён`);
+    toast(tr('{0} удалён', u.name));
     loadAdmin();
   } catch (err) {
     toast(errText(err.code));
@@ -1074,24 +1153,28 @@ function renderAdminUsers(users) {
   if (!founder) $('inv-role').value = 'member';
   for (const u of users) {
     const self = u.id === S.me.id;
-    const status = u.blocked ? h('span', { class: 'tag tag-danger', text: 'заблокирован' }) : h('span', { class: u.online ? 'ok' : 'muted', text: seenLabel(u) });
+    const status = u.blocked
+      ? h('span', { class: 'tag tag-danger', text: tr('заблокирован') })
+      : h('span', {}, h('span', { class: u.online ? 'ok' : 'muted', text: seenLabel(u) }),
+        u.muted && typeof untilShort === 'function' ? h('div', {}, h('span', { class: 'tag tag-warn', text: tr('запрет ') + untilShort(u.muted) })) : null);
     let actions;
-    if (self) actions = h('span', { class: 'muted small', text: 'это вы' });
-    else if (u.founder) actions = h('span', { class: 'muted small', text: 'основатель' });
-    else if (u.role === 'admin' && !founder) actions = h('span', { class: 'muted small', text: 'админа меняет основатель' });
+    if (self) actions = h('span', { class: 'muted small', text: tr('это вы') });
+    else if (u.founder) actions = h('span', { class: 'muted small', text: tr('основатель') });
+    else if (u.role === 'admin' && !founder) actions = h('span', { class: 'muted small', text: tr('админа меняет основатель') });
     else {
-      actions = h('div', { class: 'row end gap-s' },
-        h('button', { class: 'btn btn-s', text: 'Сброс пароля', onclick: () => adminAction(u, 'reset') }),
-        founder ? h('button', { class: 'btn btn-s', text: u.role === 'admin' ? 'Снять админа' : 'Сделать админом', onclick: () => adminAction(u, u.role === 'admin' ? 'makeMember' : 'makeAdmin') }) : null,
-        h('button', { class: 'btn btn-s', text: u.blocked ? 'Разблокировать' : 'Заблокировать', onclick: () => adminAction(u, u.blocked ? 'unblock' : 'block') }),
-        h('button', { class: 'btn btn-s btn-danger-ghost', text: 'Удалить', onclick: () => adminDelete(u) }),
+      actions = h('div', { class: 'row end gap-s wrap' },
+        h('button', { class: 'btn btn-s', text: tr('Сброс пароля'), onclick: () => adminAction(u, 'reset') }),
+        founder ? h('button', { class: 'btn btn-s', text: u.role === 'admin' ? tr('Снять админа') : tr('Сделать админом'), onclick: () => adminAction(u, u.role === 'admin' ? 'makeMember' : 'makeAdmin') }) : null,
+        u.blocked || typeof modUserButtons !== 'function' ? null : modUserButtons(u),
+        h('button', { class: 'btn btn-s', text: u.blocked ? tr('Разблокировать') : tr('Заблокировать'), onclick: () => adminAction(u, u.blocked ? 'unblock' : 'block') }),
+        h('button', { class: 'btn btn-s btn-danger-ghost', text: tr('Удалить'), onclick: () => adminDelete(u) }),
       );
     }
     tb.append(h('tr', { class: u.blocked ? 'is-blocked' : '' },
       h('td', {}, avatar(u, 28)),
       h('td', { text: u.name }),
       h('td', { class: 'mono', text: u.login }),
-      h('td', { text: u.founder ? 'основатель' : u.role === 'admin' ? 'админ' : 'участник' }),
+      h('td', { text: u.founder ? tr('основатель') : u.role === 'admin' ? tr('админ') : tr('участник') }),
       h('td', {}, matAccessCell(u, founder)),
       h('td', {}, status),
       h('td', {}, actions),
@@ -1101,17 +1184,17 @@ function renderAdminUsers(users) {
 
 // Проекты студии в Материалах: участнику открывает основатель, админы и основатели видят всегда.
 function matAccessCell(u, founder) {
-  if (u.founder || u.role === 'admin') return h('span', { class: 'muted small', text: 'всегда' });
-  const box = h('input', { type: 'checkbox', title: 'Видит проекты студии и может скачивать их файлы' });
+  if (u.founder || u.role === 'admin') return h('span', { class: 'muted small', text: tr('всегда') });
+  const box = h('input', { type: 'checkbox', title: tr('Видит проекты студии и может скачивать их файлы') });
   box.checked = !!u.matProjects;
   box.disabled = !founder;
-  const lbl = h('span', { class: 'small', text: box.checked ? 'видит' : 'нет' });
+  const lbl = h('span', { class: 'small', text: box.checked ? tr('видит') : tr('нет') });
   box.addEventListener('change', async () => {
     try {
       await call(studio.admin.matAccess(u.id, box.checked));
       u.matProjects = box.checked;
-      lbl.textContent = box.checked ? 'видит' : 'нет';
-      toast(u.name + ': проекты студии ' + (box.checked ? 'открыты' : 'закрыты, видна только общая папка') + '.');
+      lbl.textContent = box.checked ? tr('видит') : tr('нет');
+      toast(u.name + tr(': проекты студии ') + (box.checked ? tr('открыты') : tr('закрыты, видна только общая папка')) + '.');
     } catch (err) {
       box.checked = !box.checked;
       toast(errText(err.code));
@@ -1124,17 +1207,17 @@ function renderAdminInvites(invites) {
   const tb = $('admin-invites');
   tb.innerHTML = '';
   if (!invites.length) {
-    tb.append(h('tr', {}, h('td', { colspan: 5, class: 'muted', text: 'Нет действующих кодов.' })));
+    tb.append(h('tr', {}, h('td', { colspan: 5, class: 'muted', text: tr('Нет действующих кодов.') })));
     return;
   }
   for (const inv of invites) {
     tb.append(h('tr', {},
       h('td', { text: inv.kind === 'reset' ? `${inv.name} (${inv.login})` : inv.name }),
-      h('td', { text: inv.kind === 'reset' ? 'сброс пароля' : 'приглашение' }),
-      h('td', { text: inv.role === 'admin' ? 'админ' : 'участник' }),
+      h('td', { text: inv.kind === 'reset' ? tr('сброс пароля') : tr('приглашение') }),
+      h('td', { text: inv.role === 'admin' ? tr('админ') : tr('участник') }),
       h('td', { text: new Date(inv.expires).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) }),
-      h('td', {}, h('button', { class: 'btn btn-s btn-danger-ghost', text: 'Отозвать', onclick: async () => {
-        if (!(await modal({ title: 'Отозвать код?', body: 'Код перестанет работать.', ok: 'Отозвать', danger: true }))) return;
+      h('td', {}, h('button', { class: 'btn btn-s btn-danger-ghost', text: tr('Отозвать'), onclick: async () => {
+        if (!(await modal({ title: tr('Отозвать код?'), body: tr('Код перестанет работать.'), ok: tr('Отозвать'), danger: true }))) return;
         try {
           await call(studio.admin.revokeInvite(inv.id));
           loadAdmin();
@@ -1154,16 +1237,19 @@ async function renderProfile() {
   if (!S.me) return;
   draftAvatar = { ...(S.me.avatar || { type: 'letter', color: COLORS[0] }) };
   $('prof-name').value = S.me.name;
-  $('prof-login').textContent = 'Логин: ' + S.me.login + (S.me.role === 'admin' ? ' · админ' : '');
+  $('prof-login').textContent = tr('Логин: ') + S.me.login + (S.me.role === 'admin' ? tr(' · админ') : '');
+  if (typeof renderMailCard === 'function') renderMailCard();
   renderAvatarPicker();
   const s = await call(studio.settings.get());
   renderThemes(s.theme);
   renderLookSettings(s);
   if (typeof renderCoreSettings === 'function') renderCoreSettings();
   $('set-notify').checked = s.notifications;
+  $('set-notify-only').checked = s.notifyOnly;
+  $('set-lang').value = s.lang || 'ru';
   $('set-server').value = s.serverUrl;
   const info = await call(studio.app.info());
-  $('app-version').textContent = 'Версия ' + info.version;
+  $('app-version').textContent = tr('Версия ') + info.version;
 }
 
 function renderAvatarPicker() {
@@ -1177,13 +1263,13 @@ function renderAvatarPicker() {
   }
   const presets = $('prof-presets');
   presets.innerHTML = '';
-  presets.append(h('button', { class: 'preset' + (draftAvatar.type === 'letter' ? ' is-on' : ''), title: 'Буква', onclick: () => { draftAvatar = { type: 'letter', color: draftAvatar.color }; renderAvatarPicker(); } }, avatar({ name: $('prof-name').value || S.me.name, avatar: { type: 'letter', color: draftAvatar.color } }, 40)));
+  presets.append(h('button', { class: 'preset' + (draftAvatar.type === 'letter' ? ' is-on' : ''), title: tr('Буква'), onclick: () => { draftAvatar = { type: 'letter', color: draftAvatar.color }; renderAvatarPicker(); } }, avatar({ name: $('prof-name').value || S.me.name, avatar: { type: 'letter', color: draftAvatar.color } }, 40)));
   // В профиле видна первая группа; выбранная из полного списка картинка встаёт следом за ней.
   const first = AV_LIST.filter((a) => a.group === (AV_GROUPS[0] || {}).id).map((a) => a.id);
   const shown = draftAvatar.type === 'preset' && PRESETS.includes(draftAvatar.id) && !first.includes(draftAvatar.id) ? first.concat(draftAvatar.id) : first;
   for (const id of shown) presets.append(presetBtn(id, draftAvatar, () => renderAvatarPicker()));
   if (AV_LIST.length > first.length) {
-    presets.append(h('button', { class: 'preset preset-all', type: 'button', title: 'Все аватары', onclick: openAvatarList },
+    presets.append(h('button', { class: 'preset preset-all', type: 'button', title: tr('Все аватары'), onclick: openAvatarList },
       gridIco(),
       h('span', { class: 'preset-all-n', text: String(AV_LIST.length) })));
   }
@@ -1216,7 +1302,7 @@ async function openAvatarList() {
     }
   };
   draw();
-  if (await modal({ title: 'Все аватары', body: box, ok: 'Выбрать', wide: true }) && pick.type === 'preset') {
+  if (await modal({ title: tr('Все аватары'), body: box, ok: tr('Выбрать'), wide: true }) && pick.type === 'preset') {
     draftAvatar = { type: 'preset', id: pick.id, color: draftAvatar.color };
     renderAvatarPicker();
   }
@@ -1228,7 +1314,7 @@ $('prof-save').addEventListener('click', async () => {
     const u = await call(studio.api.updateMe({ name: $('prof-name').value.trim(), avatar: draftAvatar }));
     S.me = { ...S.me, ...u };
     renderMeBadge();
-    toast('Сохранено');
+    toast(tr('Сохранено'));
     if (typeof questHit === 'function') questHit('profile:save');
   } catch (err) {
     toast(errText(err.code));
@@ -1240,7 +1326,7 @@ $('pass-form').addEventListener('submit', async (e) => {
   try {
     await call(studio.api.changePassword($('pass-old').value, $('pass-new').value));
     $('pass-old').value = $('pass-new').value = '';
-    toast('Пароль изменён');
+    toast(tr('Пароль изменён'));
   } catch (err) {
     toast(errText(err.code === 'bad_credentials' ? 'bad_credentials' : err.code));
   }
@@ -1249,7 +1335,7 @@ $('pass-form').addEventListener('submit', async (e) => {
 function renderThemes(current) {
   const box = $('theme-list');
   box.innerHTML = '';
-  const opts = [{ id: 'auto', name: 'По сезону', sub: resolveTheme('auto').name }, ...THEMES.map((t) => ({ id: t.id, name: t.name }))];
+  const opts = [{ id: 'auto', name: tr('По сезону'), sub: resolveTheme('auto').name }, ...THEMES.map((t) => ({ id: t.id, name: t.name }))];
   for (const o of opts) {
     const t = resolveTheme(o.id);
     const tile = h('button', { class: 'theme-tile' + (o.id === current ? ' is-on' : ''), onclick: async () => {
@@ -1260,16 +1346,27 @@ function renderThemes(current) {
     } },
       h('span', { class: 'theme-thumb', style: `--tb:${t.bg ? `url("../assets/themes/${t.thumb || t.bg}.webp")` : 'none'};--tc:${t.vars['--accent']};--tg:${t.vars['--bg']}` }),
       h('span', { class: 'theme-name', text: o.name }),
-      o.sub ? h('span', { class: 'theme-sub', text: 'сейчас: ' + o.sub }) : null,
+      o.sub ? h('span', { class: 'theme-sub', text: tr('сейчас: ') + o.sub }) : null,
     );
     box.append(tile);
   }
 }
 
 $('set-notify').addEventListener('change', (e) => studio.settings.set({ notifications: e.target.checked }));
+$('set-notify-only').addEventListener('change', (e) => studio.settings.set({ notifyOnly: e.target.checked }));
+
+// Язык меняется после перезапуска: строки берутся при загрузке окна и в главном процессе.
+$('set-lang').addEventListener('change', async (e) => {
+  const lang = e.target.value;
+  await call(studio.settings.set({ lang }));
+  const next = lang === 'auto' ? (/^(ru|be|uk)/i.test(navigator.language) ? 'ru' : 'en') : lang;
+  if (next === LANG) return;
+  const en = next === 'en';
+  if (await modal({ title: en ? 'Restart the app?' : 'Перезапустить приложение?', body: en ? 'The language will change after a restart.' : 'Язык сменится после перезапуска.', ok: en ? 'Restart' : 'Перезапустить' })) studio.app.relaunch();
+});
 
 $('set-server-save').addEventListener('click', async () => {
-  if (!(await modal({ title: 'Сменить сервер?', body: 'Вы выйдете из аккаунта и войдёте уже на новом сервере.', ok: 'Сменить' }))) return;
+  if (!(await modal({ title: tr('Сменить сервер?'), body: tr('Вы выйдете из аккаунта и войдёте уже на новом сервере.'), ok: tr('Сменить') }))) return;
   try {
     await call(studio.settings.set({ serverUrl: $('set-server').value }));
     showAuth();
@@ -1281,10 +1378,12 @@ $('set-server-save').addEventListener('click', async () => {
 $('rules-open').addEventListener('click', () => openRulesView());
 
 $('logout').addEventListener('click', async () => {
-  if (!(await modal({ title: 'Выйти из аккаунта?', body: 'Чтобы вернуться, понадобятся логин и пароль.', ok: 'Выйти' }))) return;
+  if (!(await modal({ title: tr('Выйти из аккаунта?'), body: tr('Чтобы вернуться, понадобятся логин и пароль.'), ok: tr('Выйти') }))) return;
   await call(studio.auth.logout());
   S.me = null;
   S.msgs.clear();
+  S.stale.clear();
+  CHAT_PENDING.clear();
   showAuth();
 });
 

@@ -7,6 +7,7 @@
 // Открываются в отдельном окне по адресу twtool://forge/<папка>/ в своей сессии:
 // у окна нет доступа ни к токену студии, ни к Node.
 
+const { tr } = require('./i18n');
 const { app, BrowserWindow, dialog, protocol, session, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -243,18 +244,18 @@ class Tools {
       const left = kinds.filter((k) => saved[k] !== 'allow');
       if (!left.length) return true;
       const w = this.windows.get(id);
-      const what = left.length === 2 ? 'камере и микрофону' : left[0] === 'cam' ? 'камере' : 'микрофону';
+      const what = left.length === 2 ? tr('камере и микрофону') : left[0] === 'cam' ? tr('камере') : tr('микрофону');
       const name = (this.manifest.tools.find((x) => x.id === id) || {}).name || id;
       const r = await dialog.showMessageBox(w && !w.isDestroyed() ? w : null, {
         type: 'question',
-        buttons: ['Разрешить', 'Не разрешать'],
+        buttons: [tr('Разрешить'), tr('Не разрешать')],
         defaultId: 0,
         cancelId: 1,
         noLink: true,
         title: name,
-        message: '"' + name + '" просит доступ к ' + what,
-        detail: 'Изменить решение можно в Профиле, раздел "Камера и микрофон".',
-        checkboxLabel: 'Запомнить для этого инструмента',
+        message: '"' + name + tr('" просит доступ к ') + what,
+        detail: tr('Изменить решение можно в Профиле, раздел "Камера и микрофон".'),
+        checkboxLabel: tr('Запомнить для этого инструмента'),
         checkboxChecked: true,
       });
       const ok = r.response === 0;
@@ -326,11 +327,7 @@ function htmlResponse(html, status = 200) {
 }
 
 function notInstalledPage() {
-  return `<!doctype html><meta charset="utf-8"><title>Не установлено</title>
-<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0c0e12;color:#dfe5ea;font:15px 'Segoe UI',system-ui,sans-serif;text-align:center">
-<div><b style="font-size:19px">Этот инструмент не установлен</b>
-<p style="color:#8994a0;max-width:42ch;line-height:1.6">Скачайте его в приложении на вкладке «Инструменты» и откройте снова.</p>
-<p><a href="javascript:history.back()" style="color:#e9a23b">Назад</a></p></div></body>`;
+  return tr('<!doctype html><meta charset="utf-8"><title>Не установлено</title>\n<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0c0e12;color:#dfe5ea;font:15px \'Segoe UI\',system-ui,sans-serif;text-align:center">\n<div><b style="font-size:19px">Этот инструмент не установлен</b>\n<p style="color:#8994a0;max-width:42ch;line-height:1.6">Скачайте его в приложении на вкладке «Инструменты» и откройте снова.</p>\n<p><a href="javascript:history.back()" style="color:#e9a23b">Назад</a></p></div></body>');
 }
 
 // Путь внутри папки, без выхода наружу через .. и абсолютные пути.

@@ -15,10 +15,12 @@
 //     не подтвердил cid (событие ack), после каждого переподключения сообщение уходит снова,
 //     а сервер по cid отбрасывает повторы. Если сервер отказал насовсем, приходит событие
 //     {t:'unsent', cid, room, code}.
+//   - очередь сохраняется через queueStore ({ load(): [obj], save([obj]) }), если он передан:
+//     неотправленное переживает перезапуск приложения.
 
 const { EventEmitter } = require('events');
 
-const SEND_TYPES = new Set(['send', 'edit', 'delete', 'read', 'typing']);
+const SEND_TYPES = new Set(['send', 'edit', 'delete', 'read', 'typing', 'react']);
 
 const PING_EVERY = 15000; // ping, чтобы и мы, и сервер видели живое соединение
 const DEAD_AFTER = 45000; // столько тишины от сервера: соединение мёртвое
@@ -52,7 +54,7 @@ function normalizeServerUrl(raw) {
 }
 
 class StudioClient extends EventEmitter {
-  constructor({ fetchImpl, WebSocketImpl, tokenStore, serverUrl, device, timing }) {
+  constructor({ fetchImpl, WebSocketImpl, tokenStore, queueStore, serverUrl, device, timing }) {
     super();
     this.fetch = fetchImpl;
     this.WebSocket = WebSocketImpl;
@@ -69,6 +71,10 @@ class StudioClient extends EventEmitter {
     this.beat = null;
     this.conn = 0; // номер соединения: сообщения из очереди уходят по разу на каждое
     this.queue = new Map(); // cid -> { obj, conn }
+    this.queueStore = queueStore || null;
+    if (this.queueStore && this.token) {
+      for (const obj of this.queueStore.load() || []) if (obj && obj.t === 'send' && obj.cid) this.queue.set(obj.cid, { obj, conn: 0 });
+    }
     // Паузы можно укоротить в проверках, в приложении всегда значения по умолчанию.
     this.tm = { ping: PING_EVERY, dead: DEAD_AFTER, open: OPEN_TIMEOUT, probe: PROBE_TIMEOUT, retryMax: RETRY_MAX, beat: 5000, ...timing };
   }
@@ -92,6 +98,16 @@ class StudioClient extends EventEmitter {
     this.token = null;
     this.tokens.clear();
     this.queue.clear();
+    this.saveQueue();
+  }
+
+  saveQueue() {
+    if (!this.queueStore) return;
+    try {
+      this.queueStore.save([...this.queue.values()].map((q) => q.obj));
+    } catch {
+      /* диск недоступен: очередь живёт в памяти */
+    }
   }
 
   /**
@@ -288,6 +304,14 @@ class StudioClient extends EventEmitter {
     return r.user;
   }
 
+  /** Новый пароль по коду из письма ("Забыли пароль?"). Сервер сразу выдаёт сессию. */
+  async resetByMail(login, code, password) {
+    const r = await this.request('POST', '/api/password/reset', { login, code, password, device: this.device }, { auth: false });
+    this.token = r.token;
+    this.tokens.save(r.token);
+    return r.user;
+  }
+
   async logout() {
     try {
       if (this.token) await this.request('POST', '/api/logout', {});
@@ -366,6 +390,7 @@ class StudioClient extends EventEmitter {
       case 'pong':
         return; // нужен только для lastSeen
       case 'ready':
+        this.me = ev.me && ev.me.id;
         clearTimeout(this.timer);
         this.retry = 0;
         this.conn++;
@@ -375,10 +400,10 @@ class StudioClient extends EventEmitter {
         this.flush();
         return;
       case 'ack':
-        this.queue.delete(ev.cid);
+        if (this.queue.delete(ev.cid)) this.saveQueue();
         break;
       case 'msg':
-        if (ev.m && ev.m.cid) this.queue.delete(ev.m.cid);
+        if (ev.m && ev.m.cid && ev.m.user === this.me && this.queue.delete(ev.m.cid)) this.saveQueue();
         break;
       case 'error': {
         const q = ev.ref && this.queue.get(ev.ref);
@@ -390,7 +415,8 @@ class StudioClient extends EventEmitter {
           return;
         }
         this.queue.delete(ev.ref);
-        this.emit('event', { t: 'unsent', cid: ev.ref, room: q.obj.room, code: ev.code });
+        this.saveQueue();
+        this.emit('event', { t: 'unsent', cid: ev.ref, room: q.obj.room, code: ev.code, until: ev.until });
         return;
       }
     }
@@ -513,6 +539,11 @@ class StudioClient extends EventEmitter {
     return [...this.queue.values()].map((q) => q.obj);
   }
 
+  /** Убрать сообщение из очереди (человек нажал "убрать" у неотправленного). */
+  drop(cid) {
+    if (this.queue.delete(cid)) this.saveQueue();
+  }
+
   /**
    * Отправка в чат. Новое сообщение ('send' с cid) ставится в очередь и уйдёт, когда будет
    * связь: тогда ответ true, даже если сейчас её нет. Остальное (правка, прочитано, печатает)
@@ -524,6 +555,7 @@ class StudioClient extends EventEmitter {
       if (!this.queue.has(obj.cid)) {
         if (this.queue.size >= QUEUE_MAX) return false;
         this.queue.set(obj.cid, { obj, conn: 0 });
+        this.saveQueue();
       }
       this.flush();
       if (this.status !== 'online') this.nudge();

@@ -11,15 +11,15 @@ const RU = {
 };
 
 Object.assign(ERRORS, {
-  rules_required: 'Сначала нужно принять правила команды.',
-  rules_changed: 'Правила только что обновились. Прочитайте новую версию.',
-  bad_person_name: 'Имя и фамилия: только буквы, пробел, дефис, до 60 знаков.',
-  bad_email: 'Проверьте адрес почты.',
-  bad_rules: 'Текст правил пустой или слишком длинный.',
-  changes_required: 'Напишите, что изменилось: люди увидят это над правилами.',
-  no_draft: 'Нет черновика для публикации.',
-  founder_only: 'Это может только основатель.',
-  founder_protected: 'Основателя нельзя заблокировать, удалить или лишить прав.',
+  rules_required: tr('Сначала нужно принять правила команды.'),
+  rules_changed: tr('Правила только что обновились. Прочитайте новую версию.'),
+  bad_person_name: tr('Имя и фамилия: только буквы, пробел, дефис, до 60 знаков.'),
+  bad_email: tr('Проверьте адрес почты.'),
+  bad_rules: tr('Текст правил пустой или слишком длинный.'),
+  changes_required: tr('Напишите, что изменилось: люди увидят это над правилами.'),
+  no_draft: tr('Нет черновика для публикации.'),
+  founder_only: tr('Это может только основатель.'),
+  founder_protected: tr('Основателя нельзя заблокировать, удалить или лишить прав.'),
 });
 
 // Разметка правил: "## " заголовок блока, "- " пункт, остальное абзацы.
@@ -88,17 +88,17 @@ function showRules(r, mode) {
   RU.gate = mode === 'gate';
   const gate = mode === 'gate';
   const sub = mode === 'preview'
-    ? 'Черновик версии ' + r.version + ', так его увидят участники'
-    : 'Версия ' + r.version + (r.published ? ' от ' + fmtDate(r.published) : '');
+    ? tr('Черновик версии ') + r.version + tr(', так его увидят участники')
+    : tr('Версия ') + r.version + (r.published ? tr(' от ') + fmtDate(r.published) : '');
 
   const scroll = h('div', { class: 'rules-scroll' });
   if (gate && r.changes && r.changes.length) {
     scroll.append(h('div', { class: 'rules-changes' },
-      h('b', { text: 'Что изменилось' }),
-      ...r.changes.map((c) => h('div', {}, h('div', { class: 'muted small', text: 'Версия ' + c.version + (c.published ? ', ' + fmtDate(c.published) : '') }), renderRulesText(c.changes))),
+      h('b', { text: tr('Что изменилось') }),
+      ...r.changes.map((c) => h('div', {}, h('div', { class: 'muted small', text: tr('Версия ') + c.version + (c.published ? ', ' + fmtDate(c.published) : '') }), renderRulesText(c.changes))),
     ));
   } else if (mode === 'preview' && r.changes) {
-    scroll.append(h('div', { class: 'rules-changes' }, h('b', { text: 'Что изменилось' }), renderRulesText(r.changes)));
+    scroll.append(h('div', { class: 'rules-changes' }, h('b', { text: tr('Что изменилось') }), renderRulesText(r.changes)));
   }
   scroll.append(renderRulesText(r.body || ''));
 
@@ -109,22 +109,22 @@ function showRules(r, mode) {
     const last = h('input', { maxlength: '60', autocomplete: 'family-name', value: prev.lastName || '' });
     const email = h('input', { type: 'email', maxlength: '120', autocomplete: 'email', value: prev.email || '' });
     scroll.append(h('section', { class: 'rules-block rules-form' },
-      h('h3', { text: 'Для связи' }),
-      h('p', { class: 'muted small', text: 'Имя, фамилия и почта нужны, чтобы связаться по выплатам. Их видят только основатели студии.' }),
+      h('h3', { text: tr('Для связи') }),
+      h('p', { class: 'muted small', text: tr('Имя, фамилия и почта нужны, чтобы связаться по выплатам. Их видят только основатели студии.') }),
       h('div', { class: 'row wrap gap-s' },
-        h('label', { class: 'field grow' }, h('span', { text: 'Имя' }), first),
-        h('label', { class: 'field grow' }, h('span', { text: 'Фамилия' }), last),
+        h('label', { class: 'field grow' }, h('span', { text: tr('Имя') }), first),
+        h('label', { class: 'field grow' }, h('span', { text: tr('Фамилия') }), last),
       ),
-      h('label', { class: 'field' }, h('span', { text: 'Почта' }), email),
+      h('label', { class: 'field' }, h('span', { text: tr('Почта') }), email),
     ));
     const hint = h('span', { class: 'muted small grow' });
-    const agree = h('button', { class: 'btn btn-accent', type: 'button', text: 'Прочитал, согласен' });
+    const agree = h('button', { class: 'btn btn-accent', type: 'button', text: tr('Прочитал, согласен') });
     let readToEnd = false;
     const update = () => {
       if (!readToEnd && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 8) readToEnd = true;
       const filled = first.value.trim() && last.value.trim() && /\S+@\S+\.\S+/.test(email.value.trim());
       agree.disabled = !(readToEnd && filled);
-      hint.textContent = !readToEnd ? 'Прокрутите правила до конца.' : !filled ? 'Заполните имя, фамилию и почту.' : '';
+      hint.textContent = !readToEnd ? tr('Прокрутите правила до конца.') : !filled ? tr('Заполните имя, фамилию и почту.') : '';
     };
     scroll.addEventListener('scroll', update);
     for (const i of [first, last, email]) i.addEventListener('input', update);
@@ -133,7 +133,7 @@ function showRules(r, mode) {
       try {
         await call(studio.rules.accept(r.version, first.value, last.value, email.value));
         hideRules();
-        toast('Спасибо. Правила всегда можно открыть в профиле.');
+        toast(tr('Спасибо. Правила всегда можно открыть в профиле.'));
         if (typeof afterRules === 'function') afterRules();
       } catch (err) {
         toast(errText(err.code));
@@ -142,7 +142,7 @@ function showRules(r, mode) {
       }
     });
     foot.append(hint,
-      h('button', { class: 'btn', type: 'button', text: 'Выйти из аккаунта', onclick: async () => {
+      h('button', { class: 'btn', type: 'button', text: tr('Выйти из аккаунта'), onclick: async () => {
         await call(studio.auth.logout());
         hideRules();
         S.me = null;
@@ -153,15 +153,15 @@ function showRules(r, mode) {
   } else {
     let note = '';
     if (mode === 'view') {
-      if (r.founder) note = 'Вы основатель: правила не принимаете, а пишете.';
-      else if (r.consent) note = 'Вы приняли версию ' + r.consent.version + ', ' + fmtDate(r.consent.created);
+      if (r.founder) note = tr('Вы основатель: правила не принимаете, а пишете.');
+      else if (r.consent) note = tr('Вы приняли версию ') + r.consent.version + ', ' + fmtDate(r.consent.created);
     }
     foot.append(h('span', { class: 'muted small grow', text: note }),
-      h('button', { class: 'btn btn-accent', type: 'button', text: 'Закрыть', onclick: hideRules }));
+      h('button', { class: 'btn btn-accent', type: 'button', text: tr('Закрыть'), onclick: hideRules }));
   }
 
   box.append(h('div', { class: 'rules-panel', role: 'dialog', 'aria-modal': 'true' },
-    h('div', { class: 'rules-head' }, h('h2', { text: 'Правила команды' }), h('div', { class: 'muted small', text: sub })),
+    h('div', { class: 'rules-head' }, h('h2', { text: tr('Правила команды') }), h('div', { class: 'muted small', text: sub })),
     scroll,
     foot,
   ));
@@ -172,7 +172,7 @@ async function openRulesView() {
   try {
     const r = await call(studio.rules.get());
     if (!r.version) {
-      toast('Правила ещё не опубликованы.');
+      toast(tr('Правила ещё не опубликованы.'));
       return;
     }
     showRules(r, r.required ? 'gate' : 'view');
@@ -205,37 +205,37 @@ async function loadAdminRules() {
   box.innerHTML = '';
   const pendingNames = (d.pending || []).map((id) => (S.users.get(id) || { name: '#' + id }).name);
   box.append(h('p', { class: 'muted small', text: cur
-    ? 'Действует версия ' + cur.version + ' от ' + fmtDate(cur.published) + '. ' + (pendingNames.length ? 'Ещё не приняли: ' + pendingNames.join(', ') + '.' : 'Приняли все.')
-    : 'Правила ещё не опубликованы: пока их нет, никто их не видит и ничего не закрыто.' }));
+    ? tr('Действует версия ') + cur.version + tr(' от ') + fmtDate(cur.published) + '. ' + (pendingNames.length ? tr('Ещё не приняли: ') + pendingNames.join(', ') + '.' : tr('Приняли все.'))
+    : tr('Правила ещё не опубликованы: пока их нет, никто их не видит и ничего не закрыто.') }));
 
   const body = h('textarea', { class: 'mono rules-edit', rows: '18', spellcheck: 'false' });
   body.value = draft ? draft.body : cur ? cur.body : '';
-  const changes = h('textarea', { rows: '3', placeholder: '- Что поменялось, по пункту в строке. Люди увидят это над правилами.' });
+  const changes = h('textarea', { rows: '3', placeholder: tr('- Что поменялось, по пункту в строке. Люди увидят это над правилами.') });
   changes.value = draft ? draft.changes : '';
   const save = async (quiet) => {
     await call(studio.admin.rulesDraft(body.value, changes.value));
-    if (!quiet) toast('Черновик сохранён');
+    if (!quiet) toast(tr('Черновик сохранён'));
   };
   const nextVersion = draft ? draft.version : (cur ? cur.version + 1 : 1);
   box.append(
-    h('div', { class: 'admin-sub', text: (draft ? 'Черновик версии ' : 'Новая версия ') + nextVersion }),
-    h('p', { class: 'muted small', text: 'Разметка: "## " заголовок блока, "- " пункт списка, пустая строка между абзацами.' }),
+    h('div', { class: 'admin-sub', text: (draft ? tr('Черновик версии ') : tr('Новая версия ')) + nextVersion }),
+    h('p', { class: 'muted small', text: tr('Разметка: "## " заголовок блока, "- " пункт списка, пустая строка между абзацами.') }),
     body,
-    cur ? h('label', { class: 'field' }, h('span', { text: 'Что изменилось' }), changes) : null,
+    cur ? h('label', { class: 'field' }, h('span', { text: tr('Что изменилось') }), changes) : null,
     h('div', { class: 'row gap-s' },
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Сохранить черновик', onclick: () => save().catch((e) => toast(errText(e.code))) }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Как увидят участники', onclick: () => showRules({ version: nextVersion, body: body.value, changes: cur ? changes.value : '' }, 'preview') }),
-      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Опубликовать', onclick: async () => {
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Сохранить черновик'), onclick: () => save().catch((e) => toast(errText(e.code))) }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Как увидят участники'), onclick: () => showRules({ version: nextVersion, body: body.value, changes: cur ? changes.value : '' }, 'preview') }),
+      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Опубликовать'), onclick: async () => {
         const ok = await modal({
-          title: 'Опубликовать версию ' + nextVersion + '?',
-          body: 'Каждый участник при следующем действии в приложении увидит экран правил и не сможет работать, пока не примет их. Основатели правила не принимают.',
-          ok: 'Опубликовать',
+          title: tr('Опубликовать версию ') + nextVersion + '?',
+          body: tr('Каждый участник при следующем действии в приложении увидит экран правил и не сможет работать, пока не примет их. Основатели правила не принимают.'),
+          ok: tr('Опубликовать'),
         });
         if (!ok) return;
         try {
           await save(true);
           await call(studio.admin.rulesPublish());
-          toast('Версия ' + nextVersion + ' опубликована');
+          toast(tr('Версия ') + nextVersion + tr(' опубликована'));
           loadAdminRules();
         } catch (err) {
           toast(errText(err.code));
@@ -245,8 +245,8 @@ async function loadAdminRules() {
   );
 
   const consents = d.consents || [];
-  box.append(h('div', { class: 'admin-sub', text: 'Кто принял' }));
-  if (!consents.length) box.append(h('p', { class: 'muted small', text: 'Пока никто.' }));
+  box.append(h('div', { class: 'admin-sub', text: tr('Кто принял') }));
+  if (!consents.length) box.append(h('p', { class: 'muted small', text: tr('Пока никто.') }));
   else {
     const tb = h('tbody');
     for (const c of consents) {
@@ -259,6 +259,6 @@ async function loadAdminRules() {
         h('td', { text: new Date(c.created).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) }),
       ));
     }
-    box.append(h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...['Аккаунт', 'Версия', 'Имя и фамилия', 'Почта', 'Когда'].map((t) => h('th', { text: t })))), tb));
+    box.append(h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...[tr('Аккаунт'), tr('Версия'), tr('Имя и фамилия'), tr('Почта'), tr('Когда')].map((t) => h('th', { text: t })))), tb));
   }
 }

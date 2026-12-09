@@ -1,0 +1,1059 @@
+{
+  "_": "Свои эмодзи и стикеры. Картинка лежит рядом: <id>.webp, 256x256, прозрачный фон. kind emoji: можно в тексте (:id:), в реакциях и как стикер; sticker: только стикером. age 16: не брать в общее приложение. set: набор стикеров из sets, без него первый (Тви). У набора с dir картинки лежат в своей папке: yuna/<id>.webp.",
+  "groups": [
+    {
+      "id": "faces",
+      "name": "Эмоции"
+    },
+    {
+      "id": "work",
+      "name": "Работа"
+    },
+    {
+      "id": "life",
+      "name": "Жизнь"
+    },
+    {
+      "id": "road",
+      "name": "Дорога"
+    }
+  ],
+  "items": [
+    {
+      "id": "tw-ok",
+      "name": "ок",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "ок",
+        "окей",
+        "хорошо",
+        "принято"
+      ]
+    },
+    {
+      "id": "tw-yes",
+      "name": "да",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "да",
+        "согласен",
+        "верно"
+      ]
+    },
+    {
+      "id": "tw-no",
+      "name": "нет",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "нет",
+        "не надо",
+        "отказ"
+      ]
+    },
+    {
+      "id": "tw-thanks",
+      "name": "спасибо",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "спасибо",
+        "благодарю",
+        "спс"
+      ]
+    },
+    {
+      "id": "tw-fire",
+      "name": "огонь",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "огонь",
+        "круто",
+        "жара"
+      ]
+    },
+    {
+      "id": "tw-lol",
+      "name": "ржу",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "смех",
+        "лол",
+        "ахаха"
+      ]
+    },
+    {
+      "id": "tw-cry",
+      "name": "плачу",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "плач",
+        "грусть",
+        "слёзы"
+      ]
+    },
+    {
+      "id": "tw-wow",
+      "name": "вау",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "вау",
+        "восторг",
+        "звёзды"
+      ]
+    },
+    {
+      "id": "tw-hmm",
+      "name": "хм",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "хм",
+        "думаю",
+        "сомнение"
+      ]
+    },
+    {
+      "id": "tw-facepalm",
+      "name": "рука-лицо",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "фейспалм",
+        "ну как так",
+        "стыд"
+      ]
+    },
+    {
+      "id": "tw-shrug",
+      "name": "не знаю",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "хз",
+        "не знаю",
+        "пожал плечами"
+      ]
+    },
+    {
+      "id": "tw-heart",
+      "name": "сердце",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "любовь",
+        "сердце",
+        "нравится"
+      ]
+    },
+    {
+      "id": "tw-clap",
+      "name": "браво",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "аплодисменты",
+        "браво",
+        "молодец"
+      ]
+    },
+    {
+      "id": "tw-strong",
+      "name": "сила",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "сила",
+        "мощь",
+        "справлюсь"
+      ]
+    },
+    {
+      "id": "tw-eyes",
+      "name": "смотрю",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "смотрю",
+        "глаза",
+        "слежу"
+      ]
+    },
+    {
+      "id": "tw-sleep",
+      "name": "сплю",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "сон",
+        "устал",
+        "спать"
+      ]
+    },
+    {
+      "id": "tw-rage",
+      "name": "злюсь",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "злость",
+        "бесит",
+        "ярость"
+      ]
+    },
+    {
+      "id": "tw-sweat",
+      "name": "нервничаю",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "пот",
+        "нервы",
+        "ой"
+      ]
+    },
+    {
+      "id": "tw-cool",
+      "name": "круто",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "очки",
+        "круто",
+        "спокойно"
+      ]
+    },
+    {
+      "id": "tw-skull",
+      "name": "умер",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "умер",
+        "смешно",
+        "всё"
+      ]
+    },
+    {
+      "id": "tw-pray",
+      "name": "ну пожалуйста",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "прошу",
+        "пожалуйста",
+        "умоляю"
+      ]
+    },
+    {
+      "id": "tw-hug",
+      "name": "обнимаю",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "обнять",
+        "поддержка",
+        "обнимашки"
+      ]
+    },
+    {
+      "id": "tw-salute",
+      "name": "так точно",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "есть",
+        "так точно",
+        "принял"
+      ]
+    },
+    {
+      "id": "tw-party",
+      "name": "праздник",
+      "group": "faces",
+      "kind": "emoji",
+      "keys": [
+        "праздник",
+        "ура",
+        "поздравляю"
+      ]
+    },
+    {
+      "id": "tw-coffee",
+      "name": "кофе",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "кофе",
+        "утро",
+        "перерыв"
+      ]
+    },
+    {
+      "id": "tw-rocket",
+      "name": "релиз",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "релиз",
+        "запуск",
+        "поехали"
+      ]
+    },
+    {
+      "id": "tw-bug",
+      "name": "баг",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "баг",
+        "ошибка",
+        "жук"
+      ]
+    },
+    {
+      "id": "tw-done",
+      "name": "готово",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "готово",
+        "сделано",
+        "галочка"
+      ]
+    },
+    {
+      "id": "tw-wait",
+      "name": "жду",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "жду",
+        "скоро",
+        "песочные часы"
+      ]
+    },
+    {
+      "id": "tw-idea",
+      "name": "идея",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "идея",
+        "лампочка",
+        "придумал"
+      ]
+    },
+    {
+      "id": "tw-truck",
+      "name": "фура",
+      "group": "work",
+      "kind": "emoji",
+      "keys": [
+        "фура",
+        "рейс",
+        "в дороге",
+        "еду"
+      ]
+    },
+    {
+      "id": "st-hi",
+      "name": "привет",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "привет",
+        "здравствуй"
+      ]
+    },
+    {
+      "id": "st-bye",
+      "name": "пока",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "пока",
+        "до завтра",
+        "ушёл"
+      ]
+    },
+    {
+      "id": "st-love",
+      "name": "люблю вас",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "любовь",
+        "обожаю"
+      ]
+    },
+    {
+      "id": "st-gg",
+      "name": "победа",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "победа",
+        "кубок",
+        "gg"
+      ]
+    },
+    {
+      "id": "st-fail",
+      "name": "провал",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "провал",
+        "упал",
+        "фейл"
+      ]
+    },
+    {
+      "id": "st-popcorn",
+      "name": "смотрю драму",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "попкорн",
+        "драма",
+        "интересно"
+      ]
+    },
+    {
+      "id": "st-ninja",
+      "name": "я ушёл незаметно",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "ниндзя",
+        "исчез",
+        "тихо"
+      ]
+    },
+    {
+      "id": "st-tired",
+      "name": "выжат",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "устал",
+        "выжат",
+        "лимон"
+      ]
+    },
+    {
+      "id": "st-sick",
+      "name": "болею",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "болею",
+        "простыл",
+        "плед"
+      ]
+    },
+    {
+      "id": "st-rain",
+      "name": "под дождём",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "дождь",
+        "зонт",
+        "погода"
+      ]
+    },
+    {
+      "id": "st-hot",
+      "name": "таю",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "жара",
+        "лето",
+        "таю"
+      ]
+    },
+    {
+      "id": "st-money",
+      "name": "зарплата",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "деньги",
+        "зарплата",
+        "премия"
+      ]
+    },
+    {
+      "id": "st-broke",
+      "name": "денег нет",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "пусто",
+        "кошелёк",
+        "нет денег"
+      ]
+    },
+    {
+      "id": "st-lunch",
+      "name": "обед",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "обед",
+        "еда",
+        "перерыв"
+      ]
+    },
+    {
+      "id": "st-beer",
+      "name": "пятница",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "пятница",
+        "пиво",
+        "отдых"
+      ],
+      "age": 16
+    },
+    {
+      "id": "st-hangover",
+      "name": "утро после корпоратива",
+      "group": "life",
+      "kind": "sticker",
+      "keys": [
+        "похмелье",
+        "утро",
+        "корпоратив"
+      ],
+      "age": 16
+    },
+    {
+      "id": "st-deadline",
+      "name": "горит дедлайн",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "дедлайн",
+        "горит",
+        "срочно"
+      ]
+    },
+    {
+      "id": "st-deploy-friday",
+      "name": "выкатываю в пятницу",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "деплой",
+        "пятница",
+        "кнопка"
+      ]
+    },
+    {
+      "id": "st-coffee-drip",
+      "name": "кофе внутривенно",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "кофе",
+        "капельница",
+        "не сплю"
+      ]
+    },
+    {
+      "id": "st-meeting",
+      "name": "созвон",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "созвон",
+        "митинг",
+        "скучно"
+      ]
+    },
+    {
+      "id": "st-muted",
+      "name": "вы на мьюте",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "мьют",
+        "микрофон",
+        "не слышно"
+      ]
+    },
+    {
+      "id": "st-bug-hunt",
+      "name": "ловлю баг",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "баг",
+        "сачок",
+        "охота"
+      ]
+    },
+    {
+      "id": "st-desk-sleep",
+      "name": "уснул на клавиатуре",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "сон",
+        "клавиатура",
+        "ночь"
+      ]
+    },
+    {
+      "id": "st-review",
+      "name": "смотрю код",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "ревью",
+        "лупа",
+        "проверка"
+      ]
+    },
+    {
+      "id": "st-boss",
+      "name": "основатель",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "босс",
+        "корона",
+        "трон"
+      ]
+    },
+    {
+      "id": "st-cat-keyboard",
+      "name": "кот мешает работать",
+      "group": "work",
+      "kind": "sticker",
+      "keys": [
+        "кот",
+        "клавиатура",
+        "мешает"
+      ]
+    },
+    {
+      "id": "st-truck",
+      "name": "в рейсе",
+      "group": "road",
+      "kind": "sticker",
+      "keys": [
+        "фура",
+        "рейс",
+        "дальнобой",
+        "дорога"
+      ]
+    },
+    {
+      "id": "st-truck-night",
+      "name": "ночная трасса",
+      "group": "road",
+      "kind": "sticker",
+      "keys": [
+        "фура",
+        "ночь",
+        "трасса",
+        "кофе"
+      ]
+    },
+    {
+      "id": "st-no-signal",
+      "name": "ловлю связь",
+      "group": "road",
+      "kind": "sticker",
+      "keys": [
+        "связь",
+        "нет сети",
+        "интернет"
+      ]
+    },
+    {
+      "id": "st-yuna-hi",
+      "name": "привет",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "привет",
+        "здравствуй",
+        "хай"
+      ]
+    },
+    {
+      "id": "st-yuna-bye",
+      "name": "пока",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "пока",
+        "до завтра",
+        "ушла"
+      ]
+    },
+    {
+      "id": "st-yuna-ok",
+      "name": "ок",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "ок",
+        "окей",
+        "хорошо",
+        "принято"
+      ]
+    },
+    {
+      "id": "st-yuna-no",
+      "name": "нет",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "нет",
+        "не надо",
+        "отказ"
+      ]
+    },
+    {
+      "id": "st-yuna-thanks",
+      "name": "спасибо",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "спасибо",
+        "благодарю",
+        "спс"
+      ]
+    },
+    {
+      "id": "st-yuna-love",
+      "name": "люблю",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "любовь",
+        "обожаю",
+        "сердце"
+      ]
+    },
+    {
+      "id": "st-yuna-laugh",
+      "name": "смешно",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "смех",
+        "ахаха",
+        "лол"
+      ]
+    },
+    {
+      "id": "st-yuna-cry",
+      "name": "плачу",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "плачу",
+        "грустно",
+        "слёзы"
+      ]
+    },
+    {
+      "id": "st-yuna-wow",
+      "name": "вау",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "вау",
+        "ого",
+        "удивление"
+      ]
+    },
+    {
+      "id": "st-yuna-hmm",
+      "name": "хмм",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "хмм",
+        "думаю",
+        "подозрительно"
+      ]
+    },
+    {
+      "id": "st-yuna-facepalm",
+      "name": "фейспалм",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "фейспалм",
+        "ну как так",
+        "рука-лицо"
+      ]
+    },
+    {
+      "id": "st-yuna-shrug",
+      "name": "не знаю",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "не знаю",
+        "пожимаю плечами",
+        "хз"
+      ]
+    },
+    {
+      "id": "st-yuna-oops",
+      "name": "упс",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "упс",
+        "неловко",
+        "ой"
+      ]
+    },
+    {
+      "id": "st-yuna-plead",
+      "name": "ну пожалуйста",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "пожалуйста",
+        "прошу",
+        "умоляю"
+      ]
+    },
+    {
+      "id": "st-yuna-rage",
+      "name": "злюсь",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "злюсь",
+        "бесит",
+        "ярость"
+      ]
+    },
+    {
+      "id": "st-yuna-smug",
+      "name": "круто",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "круто",
+        "очки",
+        "самодовольно"
+      ]
+    },
+    {
+      "id": "st-yuna-shh",
+      "name": "тихо",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "тихо",
+        "тсс",
+        "секрет"
+      ]
+    },
+    {
+      "id": "st-yuna-salute",
+      "name": "есть",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "есть",
+        "так точно",
+        "принято"
+      ]
+    },
+    {
+      "id": "st-yuna-gg",
+      "name": "победа",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "победа",
+        "gg",
+        "кубок"
+      ]
+    },
+    {
+      "id": "st-yuna-popcorn",
+      "name": "попкорн",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "попкорн",
+        "смотрю",
+        "интересно"
+      ]
+    },
+    {
+      "id": "st-yuna-music",
+      "name": "музыка",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "музыка",
+        "наушники",
+        "слушаю"
+      ]
+    },
+    {
+      "id": "st-yuna-rain",
+      "name": "дождь",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "дождь",
+        "зонт",
+        "погода"
+      ]
+    },
+    {
+      "id": "st-yuna-sleep",
+      "name": "сплю",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "сплю",
+        "спокойной ночи",
+        "сон"
+      ]
+    },
+    {
+      "id": "st-yuna-tired",
+      "name": "устала",
+      "group": "life",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "устала",
+        "нет сил",
+        "выгорела"
+      ]
+    },
+    {
+      "id": "st-yuna-signal",
+      "name": "нет связи",
+      "group": "road",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "нет связи",
+        "нет сети",
+        "интернет"
+      ]
+    },
+    {
+      "id": "st-yuna-coffee",
+      "name": "кофе",
+      "group": "work",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "кофе",
+        "перерыв",
+        "утро"
+      ]
+    },
+    {
+      "id": "st-yuna-deadline",
+      "name": "дедлайн",
+      "group": "work",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "дедлайн",
+        "горит",
+        "срок"
+      ]
+    },
+    {
+      "id": "st-yuna-bug",
+      "name": "баг",
+      "group": "work",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "баг",
+        "жук",
+        "поймала"
+      ]
+    },
+    {
+      "id": "st-yuna-review",
+      "name": "проверяю",
+      "group": "work",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "ревью",
+        "проверяю",
+        "смотрю"
+      ]
+    },
+    {
+      "id": "st-yuna-cat",
+      "name": "кот на клавиатуре",
+      "group": "work",
+      "kind": "sticker",
+      "set": "yuna",
+      "keys": [
+        "кот",
+        "клавиатура",
+        "мешает"
+      ]
+    }
+  ],
+  "sets": [
+    {
+      "id": "twi",
+      "name": "Тви"
+    },
+    {
+      "id": "yuna",
+      "name": "Юна",
+      "dir": "yuna"
+    }
+  ]
+}

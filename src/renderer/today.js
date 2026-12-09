@@ -11,10 +11,10 @@ const localDay = (d = new Date()) => d.toLocaleDateString('sv-SE');
 
 function greeting(d = new Date()) {
   const hr = d.getHours();
-  if (hr >= 5 && hr < 12) return 'Доброе утро';
-  if (hr >= 12 && hr < 18) return 'Добрый день';
-  if (hr >= 18 && hr < 23) return 'Добрый вечер';
-  return 'Доброй ночи';
+  if (hr >= 5 && hr < 12) return tr('Доброе утро');
+  if (hr >= 12 && hr < 18) return tr('Добрый день');
+  if (hr >= 18 && hr < 23) return tr('Добрый вечер');
+  return tr('Доброй ночи');
 }
 
 // После входа: ждём, пока придут комнаты чата и ветки, потом показываем (раз в день).
@@ -59,7 +59,7 @@ async function showToday() {
   const online = [...S.users.values()].filter((u) => u.online && u.id !== S.me.id);
   const date = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  const card = h('div', { class: 'td-card', role: 'dialog', 'aria-label': 'Сегодня' });
+  const card = h('div', { class: 'td-card', role: 'dialog', 'aria-label': tr('Сегодня') });
   card.append(
     h('header', { class: 'td-head' },
       h('div', {},
@@ -67,7 +67,7 @@ async function showToday() {
         h('div', { class: 'td-date', text: date[0].toUpperCase() + date.slice(1) }),
       ),
       h('div', { class: 'td-online' },
-        online.length ? h('span', { class: 'muted small', text: 'В сети:' }) : h('span', { class: 'muted small', text: 'Пока никого в сети' }),
+        online.length ? h('span', { class: 'muted small', text: tr('В сети:') }) : h('span', { class: 'muted small', text: tr('Пока никого в сети') }),
         ...online.slice(0, 8).map((u) => h('span', { class: 'td-who', title: u.name }, avatar(u, 26))),
       ),
     ),
@@ -79,8 +79,8 @@ async function showToday() {
       c.checked = true;
       c.addEventListener('change', async () => { LOOK.s = await call(studio.settings.set({ todayScreen: c.checked })); });
       return c;
-    })(), h('span', { text: 'Показывать при первом входе за день' })),
-    h('button', { class: 'btn btn-accent', type: 'button', text: 'К работе', onclick: closeToday }),
+    })(), h('span', { text: tr('Показывать при первом входе за день') })),
+    h('button', { class: 'btn btn-accent', type: 'button', text: tr('К работе'), onclick: closeToday }),
   ));
   box.innerHTML = '';
   box.append(card);
@@ -89,32 +89,32 @@ async function showToday() {
   };
 
   // Данные: что уже есть в памяти рисуем сразу, остальное по мере ответа сервера.
-  const remBlock = tdBlock('На сегодня', skeleton('lines', 2));
-  const unreadBlock = tdBlock('Непрочитанное');
-  const repBlock = tdBlock('Отчёты', skeleton('lines', 2));
-  const teamBlock = tdBlock('Команда за 7 дней', skeleton('lines', 3));
+  const remBlock = tdBlock(tr('На сегодня'), skeleton('lines', 2));
+  const unreadBlock = tdBlock(tr('Непрочитанное'));
+  const repBlock = tdBlock(tr('Отчёты'), skeleton('lines', 2));
+  const teamBlock = tdBlock(tr('Команда за 7 дней'), skeleton('lines', 3));
   grid.append(remBlock, unreadBlock, repBlock, teamBlock);
 
   // Непрочитанное: чаты и темы на главной.
   const unread = [];
   for (const r of S.rooms.values()) if (r.unread) unread.push(tdLink(roomTitle(r.id), String(r.unread), () => { closeToday(); setView('chat'); openRoom(r.id); }));
   if (typeof B !== 'undefined') {
-    for (const c of B.cards.values()) if (c.unread) unread.push(tdLink('Тема: ' + c.title, String(c.unread), () => { closeToday(); setView('home'); openTopic(c.id); }));
+    for (const c of B.cards.values()) if (c.unread) unread.push(tdLink(tr('Тема: ') + c.title, String(c.unread), () => { closeToday(); setView('home'); openTopic(c.id); }));
   }
-  unreadBlock.append(...(unread.length ? unread.slice(0, 6) : [h('p', { class: 'muted small', text: 'Всё прочитано.' })]));
+  unreadBlock.append(...(unread.length ? unread.slice(0, 6) : [h('p', { class: 'muted small', text: tr('Всё прочитано.') })]));
 
   // Музыка: быстрый запуск, если молчит.
   if (typeof PL !== 'undefined' && !PL.playing) {
-    card.querySelector('.td-foot').prepend(h('button', { class: 'btn', type: 'button', text: 'Включить музыку', onclick: (e) => { playMusic(); e.target.remove(); } }));
+    card.querySelector('.td-foot').prepend(h('button', { class: 'btn', type: 'button', text: tr('Включить музыку'), onclick: (e) => { playMusic(); e.target.remove(); } }));
   }
 
   const jobs = [];
-  if (typeof loadReminders === 'function') jobs.push(loadReminders().then(() => drawTodayReminders(remBlock), () => fillBlock(remBlock, 'Не загрузилось.')));
+  if (typeof loadReminders === 'function') jobs.push(loadReminders().then(() => drawTodayReminders(remBlock), () => fillBlock(remBlock, tr('Не загрузилось.'))));
   if (typeof loadReports === 'function') {
     const founder = S.me.founder;
-    jobs.push((founder ? Promise.all([loadReports(), loadQueue()]) : loadReports()).then(() => drawTodayReports(repBlock), () => fillBlock(repBlock, 'Не загрузилось.')));
+    jobs.push((founder ? Promise.all([loadReports(), loadQueue()]) : loadReports()).then(() => drawTodayReports(repBlock), () => fillBlock(repBlock, tr('Не загрузилось.'))));
   }
-  jobs.push(call(studio.team.stats()).then((st) => drawTodayTeam(teamBlock, st), () => fillBlock(teamBlock, 'Не загрузилось.')));
+  jobs.push(call(studio.team.stats()).then((st) => drawTodayTeam(teamBlock, st), () => fillBlock(teamBlock, tr('Не загрузилось.'))));
   await Promise.all(jobs);
 }
 
@@ -130,15 +130,15 @@ function drawTodayReminders(block) {
   for (const r of due) {
     const row = h('div', { class: 'td-rem' },
       h('span', { text: r.note }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Сделано', onclick: async () => {
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Сделано'), onclick: async () => {
         await reminderDone(r);
         drawTodayReminders(block);
       } }),
     );
     block.append(row);
   }
-  if (!due.length) block.append(h('p', { class: 'muted small', text: 'Напоминаний на сегодня нет.' + (next ? ' Следующее: ' + dayShort(next.day) + ', ' + next.note + '.' : '') }));
-  block.append(h('button', { class: 'td-more', type: 'button', text: 'Поставить напоминание', onclick: () => addReminder().then(() => drawTodayReminders(block)) }));
+  if (!due.length) block.append(h('p', { class: 'muted small', text: tr('Напоминаний на сегодня нет.') + (next ? tr(' Следующее: ') + dayShort(next.day) + ', ' + next.note + '.' : '') }));
+  block.append(h('button', { class: 'td-more', type: 'button', text: tr('Поставить напоминание'), onclick: () => addReminder().then(() => drawTodayReminders(block)) }));
 }
 
 function drawTodayReports(block) {
@@ -150,16 +150,16 @@ function drawTodayReports(block) {
   };
   if (S.me.founder) {
     block.append(CB.queueSent
-      ? tdLink('Ждут проверки', String(CB.queueSent), go('review'))
-      : h('p', { class: 'muted small', text: 'Новых отчётов на проверке нет.' }));
+      ? tdLink(tr('Ждут проверки'), String(CB.queueSent), go('review'))
+      : h('p', { class: 'muted small', text: tr('Новых отчётов на проверке нет.') }));
     return;
   }
   const rejected = CB.reports.filter((r) => r.status === 'rejected').length;
   const sent = CB.reports.filter((r) => r.status === 'sent').length;
-  if (rejected) block.append(tdLink('Отклонены, нужно исправить', String(rejected), go('mine')));
-  if (sent) block.append(tdLink('На проверке', String(sent), go('mine')));
-  if (!rejected && !sent) block.append(h('p', { class: 'muted small', text: 'Всё проверено.' }));
-  block.append(h('button', { class: 'td-more', type: 'button', text: 'Новый отчёт', onclick: () => { closeToday(); CB.tab = 'mine'; setView('contrib'); setTimeout(() => startDraft(), 300); } }));
+  if (rejected) block.append(tdLink(tr('Отклонены, нужно исправить'), String(rejected), go('mine')));
+  if (sent) block.append(tdLink(tr('На проверке'), String(sent), go('mine')));
+  if (!rejected && !sent) block.append(h('p', { class: 'muted small', text: tr('Всё проверено.') }));
+  block.append(h('button', { class: 'td-more', type: 'button', text: tr('Новый отчёт'), onclick: () => { closeToday(); CB.tab = 'mine'; setView('contrib'); setTimeout(() => startDraft(), 300); } }));
 }
 
 // Баллы команды по дням за последние 7 дней: маленькие столбики, сегодня справа.
@@ -206,10 +206,10 @@ function drawTodayTeam(block, st) {
   });
   block.append(
     h('div', { class: 'td-nums' },
-      h('div', {}, h('b', { text: pts(total) }), h('span', { class: 'muted small', text: 'баллов у команды' })),
-      st.mine ? h('div', {}, h('b', { text: pts(mine) }), h('span', { class: 'muted small', text: 'ваших' })) : null,
+      h('div', {}, h('b', { text: pts(total) }), h('span', { class: 'muted small', text: tr('баллов у команды') })),
+      st.mine ? h('div', {}, h('b', { text: pts(mine) }), h('span', { class: 'muted small', text: tr('ваших') })) : null,
     ),
     svg,
-    h('button', { class: 'td-more', type: 'button', text: 'Подробнее во "Вкладе"', onclick: () => { closeToday(); CB.tab = 'team'; if (typeof TM !== 'undefined') TM.data = null; setView('contrib'); } }),
+    h('button', { class: 'td-more', type: 'button', text: tr('Подробнее во "Вкладе"'), onclick: () => { closeToday(); CB.tab = 'team'; if (typeof TM !== 'undefined') TM.data = null; setView('contrib'); } }),
   );
 }

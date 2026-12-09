@@ -34,15 +34,15 @@ async function loadFeed() {
 
 function feedAgo(at) {
   const diff = Date.now() - at;
-  if (diff < 60000) return 'только что';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
+  if (diff < 60000) return tr('только что');
+  if (diff < 3600000) return Math.floor(diff / 60000) + tr(' мин назад');
   const d = new Date(at);
   const today = new Date();
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  if (d.toDateString() === today.toDateString()) return 'сегодня в ' + time;
+  if (d.toDateString() === today.toDateString()) return tr('сегодня в ') + time;
   const y = new Date(today);
   y.setDate(y.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'вчера';
+  if (d.toDateString() === y.toDateString()) return tr('вчера');
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 }
 
@@ -50,20 +50,20 @@ function feedText(f, name) {
   switch (f.kind) {
     case 'report':
       return f.count
-        ? name + ': подтверждён отчёт, ' + f.count + ' ' + plural(f.count, 'публикация', 'публикации', 'публикаций') + (f.text ? ' (' + f.text + ')' : '')
-        : name + ': подтверждена аналитика' + (f.text ? ' (' + f.text + ')' : '');
+        ? name + tr(': подтверждён отчёт, ') + f.count + ' ' + plural(f.count, tr('публикация'), tr('публикации'), tr('публикаций')) + (f.text ? ' (' + f.text + ')' : '')
+        : name + tr(': подтверждена аналитика') + (f.text ? ' (' + f.text + ')' : '');
     case 'bugs':
-      return name + ': ' + f.count + ' ' + plural(f.count, 'визуальный баг', 'визуальных бага', 'визуальных багов');
+      return name + ': ' + f.count + ' ' + plural(f.count, tr('визуальный баг'), tr('визуальных бага'), tr('визуальных багов'));
     case 'vuln':
-      return name + ': найдена уязвимость';
+      return name + tr(': найдена уязвимость');
     case 'idea':
-      return name + ': принята идея';
+      return name + tr(': принята идея');
     case 'refs':
-      return name + ': ' + f.count + ' ' + plural(f.count, 'переход', 'перехода', 'переходов') + (f.text === 'link' ? ' по ссылке за ' + feedAgo(f.at).replace('сегодня в', 'сегодня') : '');
+      return name + ': ' + f.count + ' ' + plural(f.count, tr('переход'), tr('перехода'), tr('переходов')) + (f.text === 'link' ? tr(' по ссылке за ') + feedAgo(f.at).replace(tr('сегодня в'), tr('сегодня')) : '');
     case 'card':
-      return name + ': новая тема "' + f.text + '"';
+      return name + tr(': новая тема "') + f.text + '"';
     case 'member':
-      return name === 'Вы' ? 'Вы присоединились к команде' : 'В команде новый участник: ' + name;
+      return name === tr('Вы') ? tr('Вы присоединились к команде') : tr('В команде новый участник: ') + name;
     default:
       return name;
   }
@@ -84,7 +84,7 @@ function renderFeed() {
   box.hidden = S.view !== 'home' || !!B.open || !!B.topic;
   box.classList.toggle('is-narrow', false);
   if (!feedOpenSetting()) {
-    box.append(h('div', { class: 'feed-tabs' }, h('button', { class: 'feed-tab', type: 'button', text: 'Лента команды', onclick: () => setFeedOpen(true) }), focusEntry(), yunaEntry()));
+    box.append(h('div', { class: 'feed-tabs' }, h('button', { class: 'feed-tab', type: 'button', text: tr('Лента команды'), onclick: () => setFeedOpen(true) }), focusEntry(), yunaEntry()));
     return;
   }
   if (!vis) {
@@ -95,15 +95,15 @@ function renderFeed() {
   }
   box.append(h('div', { class: 'feed-acts' }, focusEntry(), yunaEntry()));
   box.append(h('header', { class: 'feed-head' },
-    h('span', { text: 'Лента команды' }),
-    h('button', { class: 'feed-x', type: 'button', title: 'Свернуть ленту', text: 'скрыть', onclick: () => setFeedOpen(false) }),
+    h('span', { text: tr('Лента команды') }),
+    h('button', { class: 'feed-x', type: 'button', title: tr('Свернуть ленту'), text: tr('скрыть'), onclick: () => setFeedOpen(false) }),
   ));
   const list = h('div', { class: 'feed-list' });
-  if (FD.loaded && !FD.items.length) list.append(h('p', { class: 'muted small', text: 'За две недели событий нет. Здесь появятся отчёты, баги, идеи, переходы и новые темы.' }));
+  if (FD.loaded && !FD.items.length) list.append(h('p', { class: 'muted small', text: tr('За две недели событий нет. Здесь появятся отчёты, баги, идеи, переходы и новые темы.') }));
   if (!FD.loaded) list.append(skeleton('lines', 5));
   for (const f of FD.items) {
-    const u = S.users.get(f.user) || { name: 'Участник', avatar: {} };
-    const name = u.id === S.me.id ? 'Вы' : u.name;
+    const u = S.users.get(f.user) || { name: tr('Участник'), avatar: {} };
+    const name = u.id === S.me.id ? tr('Вы') : u.name;
     const fresh = FD.seenAt && f.at > FD.seenAt;
     const link = f.kind === 'card' && B.cards.has(f.ref);
     list.append(h('div', { class: 'feed-item' + (fresh ? ' is-new' : '') + (link ? ' is-link' : ''), onclick: link ? () => openTopic(f.ref) : null },
@@ -112,7 +112,7 @@ function renderFeed() {
         h('div', { class: 'feed-text', text: feedText(f, name) }),
         h('div', { class: 'feed-meta' },
           h('span', { text: feedAgo(f.at) }),
-          f.points ? h('b', { text: '+' + pts(f.points) + ' ' + (Number.isInteger(f.points) ? plural(f.points, 'балл', 'балла', 'баллов') : 'балла') }) : null,
+          f.points ? h('b', { text: '+' + pts(f.points) + ' ' + (Number.isInteger(f.points) ? plural(f.points, tr('балл'), tr('балла'), tr('баллов')) : tr('балла')) }) : null,
         ),
       ),
     ));

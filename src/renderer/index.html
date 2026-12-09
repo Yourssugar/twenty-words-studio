@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.r2.cloudflarestorage.com; font-src 'self'; connect-src 'none'; media-src twmusic: https://*.r2.cloudflarestorage.com; form-action 'none'; base-uri 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.r2.cloudflarestorage.com; font-src 'self'; connect-src 'none'; media-src twmusic: data: blob: https://*.r2.cloudflarestorage.com; form-action 'none'; base-uri 'none'">
   <title>Twenty Words Studio</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -61,6 +61,7 @@
         <p class="hint" data-only="register">Для сброса пароля логин и имя не нужны: введите код и новый пароль.</p>
         <button class="btn btn-accent btn-wide" id="auth-go" type="submit">Войти</button>
         <p class="error" id="auth-error" role="alert"></p>
+        <p class="auth-forgot small"><button class="b-link" type="button" id="auth-forgot">Забыли пароль?</button></p>
       </form>
       <p class="auth-legal small"><button class="b-link" type="button" data-legal="privacy">Как приложение хранит данные. Лицензии</button></p>
       <details class="auth-server">
@@ -86,7 +87,7 @@
       <button class="rail-btn" data-view="bugs" title="Баг-репорты: нашли ошибку, опишите и приложите скриншоты"><span class="ico" data-ico="bug"></span><span>Баги</span><i class="rail-badge" id="badge-bugs" hidden></i></button>
       <button class="rail-btn rail-act" id="rail-browser" type="button" title="Встроенный браузер: сайт и канал студии, TikTok, YouTube, закладки"><span class="ico" data-ico="globe"></span><span>Браузер</span></button>
       <button class="rail-btn" data-view="tools" title="Инструменты"><span class="ico" data-ico="tools"></span><span>Инструменты</span></button>
-      <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span></button>
+      <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span><i class="rail-badge" id="badge-admin" hidden></i></button>
       <div class="rail-spacer"></div>
       <button class="rail-btn rail-me" data-view="profile" title="Профиль"><span id="rail-avatar"></span><span>Профиль</span></button>
     </nav>
@@ -283,6 +284,18 @@
           <div id="storage-body"></div>
         </div>
 
+        <div class="card" id="admin-complaints-card" hidden>
+          <div class="row between">
+            <h2>Жалобы</h2>
+            <div class="seg seg-inline">
+              <button type="button" class="seg-btn is-on" data-ctab="open">Открытые</button>
+              <button type="button" class="seg-btn" data-ctab="done">Решённые</button>
+              <button type="button" class="seg-btn" data-ctab="log">Журнал</button>
+            </div>
+          </div>
+          <div id="admin-complaints"></div>
+        </div>
+
         <div class="card">
           <h2>Пригласить человека</h2>
           <form class="row wrap" id="invite-form">
@@ -385,6 +398,10 @@
           <p class="muted small">После смены пароля остальные устройства выйдут из аккаунта.</p>
         </div>
         <div class="card">
+          <h2>Почта для восстановления</h2>
+          <div id="prof-mail"></div>
+        </div>
+        <div class="card">
           <h2>Оформление</h2>
           <div class="themes" id="theme-list"></div>
           <div class="look-settings" id="look-settings"></div>
@@ -411,7 +428,16 @@
         <div class="card">
           <h2>Приложение</h2>
           <label class="check"><input type="checkbox" id="set-notify"> Уведомления о новых сообщениях, когда окно свёрнуто</label>
+          <label class="check"><input type="checkbox" id="set-notify-only"> Уведомлять только о личных сообщениях и когда меня упомянули через @</label>
           <label class="check"><input type="checkbox" id="set-autoread"> Читать вслух новые сообщения и ответы ассистента, когда они на экране</label>
+          <div class="field">
+            <span>Голос озвучки</span>
+            <div id="tts-settings"></div>
+          </div>
+          <div class="field">
+            <span>Язык / Language</span>
+            <div class="row"><select id="set-lang"><option value="auto">Как в Windows</option><option value="ru">Русский</option><option value="en">English</option></select></div>
+          </div>
           <div class="field">
             <span>Сервер</span>
             <div class="row"><input id="set-server" spellcheck="false"><button class="btn" type="button" id="set-server-save">Сохранить</button></div>
@@ -444,9 +470,14 @@
   </div>
   <div class="toasts" id="toasts"></div>
 
+  <script src="en.js"></script>
+  <script src="i18n.js"></script>
   <script src="themes.js"></script>
   <script src="chatimg.js"></script>
   <script src="app.js"></script>
+  <script src="chatplus.js"></script>
+  <script src="moderation.js"></script>
+  <script src="recovery.js"></script>
   <script src="look.js"></script>
   <script src="player.js"></script>
   <script src="seasonfx.js"></script>
@@ -466,8 +497,10 @@
   <script src="voice.js"></script>
   <script src="materials.js"></script>
   <script src="core-phrases.js"></script>
+  <script src="core-phrases-en.js"></script>
   <script src="core.js"></script>
   <script src="yuna-kb.js"></script>
+  <script src="yuna-kb-en.js"></script>
   <script src="yuna.js"></script>
 </body>
 </html>

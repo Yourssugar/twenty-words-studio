@@ -1,6 +1,7 @@
 // Автообновление приложения через GitHub Releases (electron-updater).
 // Работает только в установленной программе: при запуске через npm start ничего не делает.
 
+const { tr } = require('./i18n');
 const { app } = require('electron');
 
 function setupUpdater(notify) {
@@ -9,13 +10,13 @@ function setupUpdater(notify) {
   try {
     ({ autoUpdater } = require('electron-updater'));
   } catch (err) {
-    console.warn('electron-updater не установлен: ' + err.message);
+    console.warn(tr('electron-updater не установлен: ') + err.message);
     return null;
   }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', (info) => notify('app:update', { version: info.version }));
-  autoUpdater.on('error', (err) => console.warn('Обновление: ' + (err && err.message)));
+  autoUpdater.on('error', (err) => console.warn(tr('Обновление: ') + (err && err.message)));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   setTimeout(check, 10 * 1000);
   setInterval(check, 6 * 60 * 60 * 1000);

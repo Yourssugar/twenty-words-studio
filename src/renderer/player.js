@@ -27,16 +27,16 @@ const PL = {
   rbusy: false,
 };
 
-const RADIO_PRESETS = [['top', 'Популярные'], ['pl', 'Польша'], ['ru', 'На русском'], ['lofi', 'Lo-fi'], ['chill', 'Chillout'], ['ambient', 'Ambient'], ['jazz', 'Джаз'], ['classic', 'Классика'], ['electro', 'Электроника'], ['rock', 'Рок']];
+const RADIO_PRESETS = [['top', tr('Популярные')], ['pl', tr('Польша')], ['ru', tr('На русском')], ['lofi', 'Lo-fi'], ['chill', 'Chillout'], ['ambient', 'Ambient'], ['jazz', tr('Джаз')], ['classic', tr('Классика')], ['electro', tr('Электроника')], ['rock', tr('Рок')]];
 
-const SOURCES = [['studio', 'Студия'], ['folder', 'Моя папка'], ['radio', 'Радио'], ['ambient', 'Фоновые звуки']];
-const AMBIENTS = [['rain', 'Дождь'], ['wind', 'Ветер'], ['ocean', 'Море'], ['fire', 'Камин'], ['pink', 'Мягкий шум'], ['brown', 'Глубокий шум']];
+const SOURCES = [['studio', tr('Студия')], ['folder', tr('Моя папка')], ['radio', tr('Радио')], ['ambient', tr('Фоновые звуки')]];
+const AMBIENTS = [['rain', tr('Дождь')], ['wind', tr('Ветер')], ['ocean', tr('Море')], ['fire', tr('Камин')], ['pink', tr('Мягкий шум')], ['brown', tr('Глубокий шум')]];
 
 Object.assign(ERRORS, {
-  music_none: 'В репозитории студии пока нет папки с музыкой.',
-  music_offline: 'Список студийных треков не загрузился: нет связи с GitHub.',
-  radio_catalog: 'Каталог радиостанций не отвечает. Попробуйте позже.',
-  radio_full: 'В "Моих станциях" уже 50 станций. Уберите ненужные.',
+  music_none: tr('В репозитории студии пока нет папки с музыкой.'),
+  music_offline: tr('Список студийных треков не загрузился: нет связи с GitHub.'),
+  radio_catalog: tr('Каталог радиостанций не отвечает. Попробуйте позже.'),
+  radio_full: tr('В "Моих станциях" уже 50 станций. Уберите ненужные.'),
 });
 
 function initPlayer(s) {
@@ -51,13 +51,13 @@ function initPlayer(s) {
     if (!PL.playing) return;
     if (PL.cur && PL.cur.preview) {
       stopMusic();
-      toast('Станция "' + PL.cur.title + '" не отвечает. Попробуйте другую.');
+      toast(tr('Станция "') + PL.cur.title + tr('" не отвечает. Попробуйте другую.'));
       return;
     }
     PL.fails += 1;
     if (PL.fails >= 3) {
       stopMusic();
-      toast(PL.source === 'radio' ? 'Радио не отвечает. Проверьте ссылку на станцию.' : 'Музыка не играет: файлы не открываются.');
+      toast(PL.source === 'radio' ? tr('Радио не отвечает. Проверьте ссылку на станцию.') : tr('Музыка не играет: файлы не открываются.'));
       return;
     }
     nextTrack();
@@ -121,15 +121,15 @@ async function loadTracks() {
     const r = await call(studio.music.studio(false));
     if (PL.source !== src) return; // пока грузился список, источник сменили
     PL.tracks = r.tracks;
-    PL.info = r.tracks.length ? 'Треков: ' + r.tracks.length + ', скачано: ' + r.tracks.filter((t) => t.cached).length : 'Треков пока нет.';
+    PL.info = r.tracks.length ? tr('Треков: ') + r.tracks.length + tr(', скачано: ') + r.tracks.filter((t) => t.cached).length : tr('Треков пока нет.');
   } else if (src === 'folder') {
     const r = await call(studio.music.folder());
     if (PL.source !== src) return;
     PL.tracks = r.tracks;
-    PL.info = r.folder ? r.folder + ', треков: ' + r.tracks.length : 'Папка не выбрана.';
+    PL.info = r.folder ? r.folder + tr(', треков: ') + r.tracks.length : tr('Папка не выбрана.');
   } else if (PL.source === 'radio') {
     PL.tracks = PL.s.musicRadios.map((r, i) => ({ id: String(i), title: r.name }));
-    PL.info = PL.tracks.length ? '' : 'Своих станций пока нет: найдите во вкладке "Найти" или добавьте ссылку на поток.';
+    PL.info = PL.tracks.length ? '' : tr('Своих станций пока нет: найдите во вкладке "Найти" или добавьте ссылку на поток.');
   }
 }
 
@@ -185,7 +185,7 @@ async function nextTrack(start) {
     return;
   }
   if (!PL.tracks.length) {
-    toast(PL.info || 'Играть нечего.');
+    toast(PL.info || tr('Играть нечего.'));
     stopMusic();
     openPlayerPanel();
     return;
@@ -366,12 +366,12 @@ const PL_ICONS = {
 function drawPlayer() {
   const play = $('pl-play');
   play.innerHTML = PL.playing ? PL_ICONS.pause : PL_ICONS.play;
-  play.title = PL.playing ? 'Пауза' : 'Играть';
+  play.title = PL.playing ? tr('Пауза') : tr('Играть');
   $('pl-next').innerHTML = PL_ICONS.next;
-  $('pl-next').title = PL.source === 'ambient' ? 'Другой звук' : PL.source === 'radio' ? 'Следующая станция' : 'Следующий трек';
+  $('pl-next').title = PL.source === 'ambient' ? tr('Другой звук') : PL.source === 'radio' ? tr('Следующая станция') : tr('Следующий трек');
   const label = SOURCES.find(([v]) => v === PL.source)[1];
   $('pl-name').textContent = PL.cur ? PL.cur.title : label;
-  $('pl-name').title = (PL.cur ? PL.cur.title + ' · ' : '') + label + '. Нажмите, чтобы выбрать источник.';
+  $('pl-name').title = (PL.cur ? PL.cur.title + ' · ' : '') + label + tr('. Нажмите, чтобы выбрать источник.');
   $('player').classList.toggle('is-playing', PL.playing);
   if (!$('player-pop').hidden) drawPlayerPanel();
 }
@@ -411,14 +411,14 @@ function drawPlayerPanel() {
   const body = h('div', { class: 'pl-body' });
   if (PL.source === 'studio') {
     body.append(
-      h('p', { class: 'muted small', text: 'Треки студии с GitHub, вперемешку. Скачанные играют и без интернета.' }),
+      h('p', { class: 'muted small', text: tr('Треки студии с GitHub, вперемешку. Скачанные играют и без интернета.') }),
       PL.info ? h('p', { class: 'small', text: PL.info }) : null,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Обновить список', onclick: async () => {
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Обновить список'), onclick: async () => {
         try {
           const r = await call(studio.music.studio(true));
           PL.tracks = r.tracks;
           PL.bag = [];
-          PL.info = 'Треков: ' + r.tracks.length + ', скачано: ' + r.tracks.filter((t) => t.cached).length;
+          PL.info = tr('Треков: ') + r.tracks.length + tr(', скачано: ') + r.tracks.filter((t) => t.cached).length;
         } catch (err) {
           PL.info = errText(err.code);
         }
@@ -427,9 +427,9 @@ function drawPlayerPanel() {
     );
   } else if (PL.source === 'folder') {
     body.append(
-      h('p', { class: 'muted small', text: 'Файлы mp3, ogg, m4a, wav, flac из папки и её подпапок, вперемешку.' }),
+      h('p', { class: 'muted small', text: tr('Файлы mp3, ogg, m4a, wav, flac из папки и её подпапок, вперемешку.') }),
       PL.info ? h('p', { class: 'small pl-path', text: PL.info }) : null,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Выбрать папку', onclick: async () => {
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Выбрать папку'), onclick: async () => {
         try {
           const r = await call(studio.music.pickFolder());
           if (!r) return;
@@ -447,7 +447,7 @@ function drawPlayerPanel() {
   } else if (PL.source === 'radio') {
     if (!PL.radioTab) PL.radioTab = PL.s.musicRadios.length ? 'mine' : 'find';
     body.append(h('div', { class: 'seg seg-inline pl-rtabs' },
-      ...[['mine', 'Мои станции'], ['find', 'Найти']].map(([v, t]) => h('button', { class: 'seg-btn' + (PL.radioTab === v ? ' is-on' : ''), type: 'button', text: t, onclick: () => {
+      ...[['mine', tr('Мои станции')], ['find', tr('Найти')]].map(([v, t]) => h('button', { class: 'seg-btn' + (PL.radioTab === v ? ' is-on' : ''), type: 'button', text: t, onclick: () => {
         PL.radioTab = v;
         drawPlayerPanel();
       } }))));
@@ -455,7 +455,7 @@ function drawPlayerPanel() {
     else drawRadioMine(body);
   } else {
     body.append(
-      h('p', { class: 'muted small', text: 'Синтезируются на ходу, не повторяются.' }),
+      h('p', { class: 'muted small', text: tr('Синтезируются на ходу, не повторяются.') }),
       h('div', { class: 'pl-ambients' }, ...AMBIENTS.map(([v, t]) => h('button', {
         class: 'chip-btn' + (PL.s.musicAmbient === v ? ' is-on' : ''), type: 'button', text: t,
         onclick: async () => {
@@ -465,7 +465,7 @@ function drawPlayerPanel() {
       }))),
     );
   }
-  pop.append(body, h('div', { class: 'pl-vol' }, h('span', { class: 'muted small', text: 'Громкость' }), vol));
+  pop.append(body, h('div', { class: 'pl-vol' }, h('span', { class: 'muted small', text: tr('Громкость') }), vol));
 }
 
 // ---------- радио: свои станции и каталог ----------
@@ -475,7 +475,7 @@ function playRadio(t) {
   PL.playing = true;
   PL.audio.src = srcFor(t);
   PL.audio.play().catch(() => {});
-  if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: 'Радио' });
+  if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: tr('Радио') });
   drawPlayer();
 }
 
@@ -483,12 +483,12 @@ function drawRadioMine(body) {
   const list = h('div', { class: 'pl-radios' });
   PL.s.musicRadios.forEach((st, i) => {
     list.append(h('div', { class: 'pl-radio' + (PL.cur && PL.cur.id === String(i) ? ' is-on' : '') },
-      h('button', { class: 'pl-radio-name', type: 'button', text: st.name, title: st.uuid ? 'Из каталога radio-browser.info' : st.url, onclick: () => {
+      h('button', { class: 'pl-radio-name', type: 'button', text: st.name, title: st.uuid ? tr('Из каталога radio-browser.info') : st.url, onclick: () => {
         playRadio({ id: String(i), title: st.name });
         studio.settings.set({ musicRadio: i });
         drawPlayerPanel();
       } }),
-      h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Убрать', onclick: async () => {
+      h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Убрать'), onclick: async () => {
         const radios = PL.s.musicRadios.filter((_, j) => j !== i);
         PL.s = await call(studio.settings.set({ musicRadios: radios }));
         if (PL.cur && PL.cur.id === String(i)) stopMusic();
@@ -499,15 +499,15 @@ function drawRadioMine(body) {
       } }),
     ));
   });
-  const name = h('input', { maxlength: '60', placeholder: 'Название' });
-  const url = h('input', { maxlength: '500', placeholder: 'https://... ссылка на поток, .m3u или .pls' });
+  const name = h('input', { maxlength: '60', placeholder: tr('Название') });
+  const url = h('input', { maxlength: '500', placeholder: tr('https://... ссылка на поток, .m3u или .pls') });
   body.append(
     list,
     PL.info ? h('p', { class: 'muted small', text: PL.info }) : null,
-    h('details', { class: 'pl-own' }, h('summary', { class: 'small', text: 'Добавить по ссылке' }),
-      h('div', { class: 'pl-add' }, name, url, h('button', { class: 'btn btn-s', type: 'button', text: 'Добавить', onclick: async () => {
+    h('details', { class: 'pl-own' }, h('summary', { class: 'small', text: tr('Добавить по ссылке') }),
+      h('div', { class: 'pl-add' }, name, url, h('button', { class: 'btn btn-s', type: 'button', text: tr('Добавить'), onclick: async () => {
         if (!/^https?:\/\//i.test(url.value.trim())) {
-          toast('Нужна ссылка на поток, начинается с http:// или https://');
+          toast(tr('Нужна ссылка на поток, начинается с http:// или https://'));
           return;
         }
         PL.s = await call(studio.settings.set({ musicRadios: [...PL.s.musicRadios, { name: name.value.trim(), url: url.value.trim() }] }));
@@ -536,7 +536,7 @@ async function radioSearch(more) {
 }
 
 function drawRadioFind(body) {
-  const q = h('input', { type: 'search', maxlength: '60', placeholder: 'Название станции', value: PL.rq });
+  const q = h('input', { type: 'search', maxlength: '60', placeholder: tr('Название станции'), value: PL.rq });
   const go = () => {
     PL.rq = q.value.trim();
     radioSearch(false);
@@ -550,13 +550,13 @@ function drawRadioFind(body) {
     const meta = [st.country, ...st.tags, st.codec && (st.codec + (st.bitrate ? ' ' + st.bitrate : ''))].filter(Boolean).join(', ');
     const on = PL.cur && PL.cur.id === 's-' + st.uuid;
     list.append(h('div', { class: 'pl-st' + (on ? ' is-on' : '') },
-      h('button', { class: 'pl-st-main', type: 'button', title: 'Слушать', onclick: () => {
+      h('button', { class: 'pl-st-main', type: 'button', title: tr('Слушать'), onclick: () => {
         playRadio({ id: 's-' + st.uuid, title: st.name, preview: true });
         drawPlayerPanel();
       } }, h('b', { text: st.name }), h('span', { class: 'muted small', text: meta })),
       saved.has(st.uuid)
-        ? h('span', { class: 'muted small pl-st-ok', text: 'в моих' })
-        : h('button', { class: 'btn btn-s', type: 'button', text: 'В мои', title: 'Сохранить в "Мои станции"', onclick: async () => {
+        ? h('span', { class: 'muted small pl-st-ok', text: tr('в моих') })
+        : h('button', { class: 'btn btn-s', type: 'button', text: tr('В мои'), title: tr('Сохранить в "Мои станции"'), onclick: async () => {
           try {
             PL.s = await call(studio.music.radioAdd(st.uuid));
             await loadTracks();
@@ -568,7 +568,7 @@ function drawRadioFind(body) {
     ));
   }
   body.append(
-    h('div', { class: 'pl-rsearch' }, q, h('button', { class: 'btn btn-s', type: 'button', text: 'Найти', onclick: go })),
+    h('div', { class: 'pl-rsearch' }, q, h('button', { class: 'btn btn-s', type: 'button', text: tr('Найти'), onclick: go })),
     h('div', { class: 'pl-presets' }, ...RADIO_PRESETS.map(([v, t]) => h('button', {
       class: 'chip-btn' + (!PL.rq && PL.rpreset === v ? ' is-on' : ''), type: 'button', text: t,
       onclick: () => {
@@ -577,11 +577,11 @@ function drawRadioFind(body) {
         radioSearch(false);
       },
     }))),
-    PL.rbusy && !PL.rres ? h('p', { class: 'muted small', text: 'Ищу станции...' }) : null,
-    PL.rres && !PL.rres.length && !PL.rbusy ? h('p', { class: 'muted small', text: 'Ничего не нашлось. Попробуйте другое название или подборку.' }) : null,
+    PL.rbusy && !PL.rres ? h('p', { class: 'muted small', text: tr('Ищу станции...') }) : null,
+    PL.rres && !PL.rres.length && !PL.rbusy ? h('p', { class: 'muted small', text: tr('Ничего не нашлось. Попробуйте другое название или подборку.') }) : null,
     PL.rres && PL.rres.length ? list : null,
-    PL.rmore ? h('button', { class: 'btn btn-s', type: 'button', text: PL.rbusy ? 'Загружаю...' : 'Ещё станции', onclick: () => radioSearch(true) }) : null,
-    h('p', { class: 'muted small', text: 'Каталог radio-browser.info: станции добавляют сами слушатели, некоторые могут не отвечать.' }),
+    PL.rmore ? h('button', { class: 'btn btn-s', type: 'button', text: PL.rbusy ? tr('Загружаю...') : tr('Ещё станции'), onclick: () => radioSearch(true) }) : null,
+    h('p', { class: 'muted small', text: tr('Каталог radio-browser.info: станции добавляют сами слушатели, некоторые могут не отвечать.') }),
   );
   if (!PL.rres && !PL.rbusy) {
     PL.rbusy = true; // первая подборка: один запрос, даже если панель перерисуется

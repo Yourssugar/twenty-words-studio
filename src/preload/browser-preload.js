@@ -10,6 +10,7 @@ const on = (channel) => (cb) => {
 };
 
 contextBridge.exposeInMainWorld('twb', {
+  lang: ipcRenderer.sendSync('app:lang'),
   init: () => ipcRenderer.invoke('browser:init'),
   cmd: (a) => ipcRenderer.invoke('browser:cmd', a),
   onState: on('browser:state'),

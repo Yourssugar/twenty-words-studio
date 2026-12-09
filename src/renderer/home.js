@@ -87,7 +87,7 @@ studio.chat.onEvent((ev) => {
       B.cards.delete(ev.id);
       if (B.topic === ev.id) {
         B.topic = null;
-        toast('Тему удалили');
+        toast(tr('Тему удалили'));
       }
     } else if (ev.op === 'branch') {
       const i = B.branches.findIndex((b) => b.id === ev.branch.id);
@@ -134,7 +134,7 @@ studio.chat.onEvent((ev) => {
     const u = S.users.get(ev.user);
     const el = document.getElementById('topic-typing');
     if (el && u) {
-      el.textContent = u.name + ' печатает...';
+      el.textContent = u.name + tr(' печатает...');
       clearTimeout(B.typingTimer);
       B.typingTimer = setTimeout(() => (el.textContent = ''), 4000);
     }
@@ -513,7 +513,7 @@ function drawOnline(ctx, L, t) {
     ctx.textBaseline = 'middle';
     ctx.fillText((u.name || '?').slice(0, 1).toUpperCase(), x, y + 0.5);
     if (G.mouse && Math.hypot(G.mouse[0] - x, G.mouse[1] - y) < 11) {
-      hoverName = u.id === S.me.id ? u.name + ' (вы)' : u.name;
+      hoverName = u.id === S.me.id ? u.name + tr(' (вы)') : u.name;
       hx = x;
       hy = y;
     }
@@ -564,12 +564,12 @@ function showTip(id) {
   tip.innerHTML = '';
   tip.style.setProperty('--c', b.color);
   tip.append(
-    h('div', { class: 'tip-kind', text: 'ветка' }),
+    h('div', { class: 'tip-kind', text: tr('ветка') }),
     h('div', { class: 'tip-title', text: b.title }),
-    h('div', { class: 'tip-row' }, h('span', { text: 'карточек' }), h('b', { text: String(list.length) })),
-    h('div', { class: 'tip-row' }, h('span', { text: 'последняя' }), h('b', { text: list.length ? dayLabel(list[0].created) : 'пусто' })),
+    h('div', { class: 'tip-row' }, h('span', { text: tr('карточек') }), h('b', { text: String(list.length) })),
+    h('div', { class: 'tip-row' }, h('span', { text: tr('последняя') }), h('b', { text: list.length ? dayLabel(list[0].created) : tr('пусто') })),
     b.note ? h('div', { class: 'tip-note', text: b.note }) : null,
-    h('div', { class: 'tip-go', text: 'клик: открыть ветку' }),
+    h('div', { class: 'tip-go', text: tr('клик: открыть ветку') }),
   );
   tip.hidden = false;
   const box = tip.getBoundingClientRect();
@@ -630,15 +630,16 @@ function canEdit(c) {
 }
 
 const msgsLabel = (n) => {
+  if (LANG === 'en') return n + (n === 1 ? ' message' : ' messages');
   const d = n % 10;
   const dd = n % 100;
-  const w = d === 1 && dd !== 11 ? 'сообщение' : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? 'сообщения' : 'сообщений';
+  const w = d === 1 && dd !== 11 ? tr('сообщение') : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? tr('сообщения') : tr('сообщений');
   return n + ' ' + w;
 };
 
 function renderDrawer() {
   if (typeof renderFeed === 'function') renderFeed(); // лента прячется, пока открыта ветка или тема
-  $('home-count').textContent = B.loaded ? 'веток: ' + B.branches.length + ' · карточек: ' + B.cards.size : '';
+  $('home-count').textContent = B.loaded ? tr('веток: ') + B.branches.length + tr(' · карточек: ') + B.cards.size : '';
   const box = $('home-drawer');
   if (B.topic && B.cards.has(B.topic)) {
     renderTopic();
@@ -657,18 +658,18 @@ function renderDrawer() {
   box.innerHTML = '';
   const head = h('div', { class: 'drawer-head' },
     h('div', { class: 'grow' }, h('div', { class: 'drawer-title', text: b.title }), b.note ? h('div', { class: 'muted small', text: b.note }) : null),
-    h('button', { class: 'btn btn-s', text: 'Закрыть', onclick: closeBranch }),
+    h('button', { class: 'btn btn-s', text: tr('Закрыть'), onclick: closeBranch }),
   );
   const tools = h('div', { class: 'row gap-s drawer-tools' },
-    h('button', { class: 'btn btn-accent btn-s', text: 'Добавить карточку', onclick: () => editCard(null, b.id) }),
-    S.me && S.me.role === 'admin' ? h('button', { class: 'btn btn-s', text: 'Изменить ветку', onclick: () => editBranch(b) }) : null,
+    h('button', { class: 'btn btn-accent btn-s', text: tr('Добавить карточку'), onclick: () => editCard(null, b.id) }),
+    S.me && S.me.role === 'admin' ? h('button', { class: 'btn btn-s', text: tr('Изменить ветку'), onclick: () => editBranch(b) }) : null,
   );
   const list = h('div', { class: 'drawer-list' });
   const cards = cardsOf(b.id);
-  if (!cards.length) list.append(h('div', { class: 'drawer-empty muted', text: 'Пока пусто. Добавьте первую карточку: заголовок и пару строк о сути, обсуждать будем внутри.' }));
+  if (!cards.length) list.append(h('div', { class: 'drawer-empty muted', text: tr('Пока пусто. Добавьте первую карточку: заголовок и пару строк о сути, обсуждать будем внутри.') }));
   for (const c of cards) {
-    const u = S.users.get(c.author) || { name: 'участник' };
-    const talk = c.msgs ? msgsLabel(c.msgs) + (c.last ? ', последнее ' + dayLabel(c.last).toLowerCase() : '') : 'обсуждения ещё нет';
+    const u = S.users.get(c.author) || { name: tr('участник') };
+    const talk = c.msgs ? msgsLabel(c.msgs) + (c.last ? tr(', последнее ') + dayLabel(c.last).toLowerCase() : '') : tr('обсуждения ещё нет');
     list.append(h('button', { class: 'bcard', onclick: () => openTopic(c.id) },
       h('div', { class: 'bcard-head' },
         avatar(u, 22),
@@ -737,19 +738,19 @@ function renderTopic() {
   let composer = document.getElementById('topic-form');
   const keep = composer && composer.dataset.card === String(c.id);
   box.innerHTML = '';
-  const u = S.users.get(c.author) || { name: 'участник' };
+  const u = S.users.get(c.author) || { name: tr('участник') };
   const head = h('div', { class: 'drawer-head topic-head' },
-    h('button', { class: 'btn btn-s', text: 'Назад', title: 'К списку карточек ветки', onclick: backToBranch }),
+    h('button', { class: 'btn btn-s', text: tr('Назад'), title: tr('К списку карточек ветки'), onclick: backToBranch }),
     h('div', { class: 'grow topic-crumb', text: b.title }),
-    h('button', { class: 'btn btn-s', text: 'Закрыть', onclick: closeBranch }),
+    h('button', { class: 'btn btn-s', text: tr('Закрыть'), onclick: closeBranch }),
   );
   const card = h('div', { class: 'topic-card' },
     h('div', { class: 'drawer-title', text: c.title }),
-    h('div', { class: 'row gap-s topic-author' }, avatar(u, 20), h('span', { class: 'muted small', text: u.name + ' · ' + dayLabel(c.created) + (c.updated > c.created + 1000 ? ' · изменено' : '') })),
+    h('div', { class: 'row gap-s topic-author' }, avatar(u, 20), h('span', { class: 'muted small', text: u.name + ' · ' + dayLabel(c.created) + (c.updated > c.created + 1000 ? tr(' · изменено') : '') })),
     c.body ? h('div', { class: 'msg-text topic-body' }, linkify(c.body)) : null,
     canEdit(c) ? h('div', { class: 'row gap-s' },
-      h('button', { class: 'btn btn-s', text: 'Изменить', onclick: () => editCard(c, c.branch) }),
-      h('button', { class: 'btn btn-s btn-danger-ghost', text: 'Удалить тему', onclick: () => deleteCard(c) }),
+      h('button', { class: 'btn btn-s', text: tr('Изменить'), onclick: () => editCard(c, c.branch) }),
+      h('button', { class: 'btn btn-s btn-danger-ghost', text: tr('Удалить тему'), onclick: () => deleteCard(c) }),
     ) : null,
   );
   const log = h('div', { class: 'topic-log', id: 'topic-log' });
@@ -763,19 +764,19 @@ function renderTopic() {
     log.scrollTop = log.scrollHeight - oldH;
   });
   if (!keep) composer = topicComposer(c.id);
-  box.append(head, card, h('div', { class: 'topic-label muted small', text: 'Обсуждение' }), log, h('div', { class: 'topic-typing muted small', id: 'topic-typing' }), composer);
+  box.append(head, card, h('div', { class: 'topic-label muted small', text: tr('Обсуждение') }), log, h('div', { class: 'topic-typing muted small', id: 'topic-typing' }), composer);
   renderTopicLog(true);
 }
 
 function topicComposer(cardId) {
-  const ta = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Написать в обсуждение. Enter отправить, Shift+Enter новая строка' });
-  const proj = h('button', { class: 'btn', type: 'button', text: 'Проект', title: 'Прикрепить снимок своего проекта к обсуждению', onclick: () => shareProjectTo('card:' + cardId) });
-  const imgBtn = h('button', { class: 'btn btn-ico', type: 'button', title: 'Картинка: кнопкой, Ctrl+V или перетащить сюда' });
+  const ta = h('textarea', { rows: '1', maxlength: '4000', placeholder: tr('Написать в обсуждение. Enter отправить, Shift+Enter новая строка') });
+  const proj = h('button', { class: 'btn', type: 'button', text: tr('Проект'), title: tr('Прикрепить снимок своего проекта к обсуждению'), onclick: () => shareProjectTo('card:' + cardId) });
+  const imgBtn = h('button', { class: 'btn btn-ico', type: 'button', title: tr('Картинка: кнопкой, Ctrl+V или перетащить сюда') });
   const strip = h('div', { class: 'att-strip', hidden: true });
   const attach = new Attacher(strip);
   const form = h('form', { class: 'composer topic-composer', id: 'topic-form', dataset: { card: String(cardId) } }, imgBtn, ta, proj,
     typeof micButton === 'function' ? micButton(ta) : null,
-    h('button', { class: 'btn btn-accent', type: 'submit', text: 'Отправить' }));
+    h('button', { class: 'btn btn-accent', type: 'submit', text: tr('Отправить') }));
   bindAttach({ input: ta, dropZone: form, button: imgBtn, attacher: attach, allowed: () => true });
   form.prepend(strip);
   const size = () => {
@@ -814,8 +815,8 @@ function renderTopicLog(stick) {
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   log.innerHTML = '';
   const list = [...B.topicMsgs.values()].sort((a, b) => a.id - b.id);
-  if (B.topicMore) log.append(h('div', { class: 'log-more', text: 'Прокрутите вверх, чтобы загрузить раньше' }));
-  if (!list.length) log.append(h('div', { class: 'drawer-empty muted', text: 'Обсуждения пока нет. Напишите первым.' }));
+  if (B.topicMore) log.append(h('div', { class: 'log-more', text: tr('Прокрутите вверх, чтобы загрузить раньше') }));
+  if (!list.length) log.append(h('div', { class: 'drawer-empty muted', text: tr('Обсуждения пока нет. Напишите первым.') }));
   let prev = null;
   for (const m of list) {
     const day = dayLabel(m.ts);
@@ -829,14 +830,14 @@ function renderTopicLog(stick) {
 }
 
 function topicMessage(m, compact) {
-  const u = S.users.get(m.user) || { name: 'Удалённый пользователь' };
+  const u = S.users.get(m.user) || { name: tr('Удалённый пользователь') };
   const mine = m.user === S.me.id;
   const canDelete = mine || S.me.role === 'admin';
   const row = h('div', { class: 'msg' + (compact ? ' compact' : '') + (mine ? ' mine' : '') });
   row.append(compact ? h('span', { class: 'msg-time-side', text: timeOf(m.ts) }) : avatar(u, 30));
   const body = h('div', { class: 'msg-body' });
   if (!compact) body.append(h('div', { class: 'msg-head' }, h('span', { class: 'msg-name', text: u.name }), h('span', { class: 'msg-time', text: timeOf(m.ts) })));
-  if (m.text || m.edited) body.append(h('div', { class: 'msg-text' }, linkify(m.text), m.edited ? h('span', { class: 'edited', text: ' (изменено)' }) : null));
+  if (m.text || m.edited) body.append(h('div', { class: 'msg-text' }, linkify(m.text), m.edited ? h('span', { class: 'edited', text: tr(' (изменено)') }) : null));
   const imgs = msgImages(m);
   if (imgs) body.append(imgs);
   if (m.snap && typeof snapCard === 'function') body.append(snapCard(m.snap));
@@ -846,8 +847,8 @@ function topicMessage(m, compact) {
   if (mine || canDelete || say) {
     row.append(h('div', { class: 'msg-actions' },
       say ? sayButton('m' + m.id, (u.name ? u.name + ': ' : '') + m.text) : null,
-      mine ? h('button', { class: 'mini', text: 'изменить', onclick: () => editTopicMessage(m) }) : null,
-      canDelete ? h('button', { class: 'mini', text: 'удалить', onclick: () => deleteMessage(m) }) : null,
+      mine ? h('button', { class: 'mini', text: tr('изменить'), onclick: () => editTopicMessage(m) }) : null,
+      canDelete ? h('button', { class: 'mini', text: tr('удалить'), onclick: () => deleteMessage(m) }) : null,
     ));
   }
   return row;
@@ -857,19 +858,19 @@ async function editTopicMessage(m) {
   const ta = h('textarea', { rows: '4', maxlength: '4000' });
   ta.value = m.text;
   setTimeout(() => ta.focus(), 30);
-  if (!(await modal({ title: 'Изменить сообщение', body: ta, ok: 'Сохранить' }))) return;
+  if (!(await modal({ title: tr('Изменить сообщение'), body: ta, ok: tr('Сохранить') }))) return;
   const text = ta.value.trim();
   if (text && text !== m.text) studio.chat.send({ t: 'edit', id: m.id, text });
 }
 
 async function editCard(card, branch) {
-  const title = h('input', { maxlength: '80', placeholder: 'Тема: коротко, о чём речь' });
-  const body = h('textarea', { rows: '8', maxlength: '4000', placeholder: 'Суть: что, зачем, ссылки. Обсуждение будет внутри карточки.' });
+  const title = h('input', { maxlength: '80', placeholder: tr('Тема: коротко, о чём речь') });
+  const body = h('textarea', { rows: '8', maxlength: '4000', placeholder: tr('Суть: что, зачем, ссылки. Обсуждение будет внутри карточки.') });
   title.value = card ? card.title : '';
   body.value = card ? card.body : '';
-  const form = h('div', {}, h('label', { class: 'field' }, h('span', { text: 'Заголовок' }), title), h('label', { class: 'field' }, h('span', { text: 'Текст' }), body));
+  const form = h('div', {}, h('label', { class: 'field' }, h('span', { text: tr('Заголовок') }), title), h('label', { class: 'field' }, h('span', { text: tr('Текст') }), body));
   setTimeout(() => title.focus(), 30);
-  if (!(await modal({ title: card ? 'Изменить карточку' : 'Новая карточка', body: form, ok: 'Сохранить' }))) return;
+  if (!(await modal({ title: card ? tr('Изменить карточку') : tr('Новая карточка'), body: form, ok: tr('Сохранить') }))) return;
   try {
     const saved = card
       ? await call(studio.board.edit(card.id, title.value, body.value))
@@ -887,7 +888,7 @@ async function editCard(card, branch) {
 }
 
 async function deleteCard(c) {
-  if (!(await modal({ title: 'Удалить тему?', body: '"' + c.title + '" исчезнет у всех вместе с обсуждением.', ok: 'Удалить', danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить тему?'), body: '"' + c.title + tr('" исчезнет у всех вместе с обсуждением.'), ok: tr('Удалить'), danger: true }))) return;
   try {
     await call(studio.board.remove(c.id));
     B.cards.delete(c.id);
@@ -901,11 +902,11 @@ async function deleteCard(c) {
 
 async function editBranch(b) {
   const title = h('input', { maxlength: '32' });
-  const note = h('input', { maxlength: '120', placeholder: 'одна строка: для чего ветка' });
+  const note = h('input', { maxlength: '120', placeholder: tr('одна строка: для чего ветка') });
   title.value = b.title;
   note.value = b.note;
-  const form = h('div', {}, h('label', { class: 'field' }, h('span', { text: 'Название' }), title), h('label', { class: 'field' }, h('span', { text: 'Описание' }), note));
-  if (!(await modal({ title: 'Ветка', body: form, ok: 'Сохранить' }))) return;
+  const form = h('div', {}, h('label', { class: 'field' }, h('span', { text: tr('Название') }), title), h('label', { class: 'field' }, h('span', { text: tr('Описание') }), note));
+  if (!(await modal({ title: tr('Ветка'), body: form, ok: tr('Сохранить') }))) return;
   try {
     const saved = await call(studio.board.branch(b.id, title.value, note.value));
     Object.assign(b, saved);

@@ -5,6 +5,7 @@
 // напрямую. Ключей R2 у приложения нет. Интерфейс не видит путей к файлам: он получает
 // метку (token) выбранного или перетащенного файла, путь знает только главный процесс.
 
+const { tr } = require('./i18n');
 const { dialog, net, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -47,10 +48,10 @@ class Materials {
 
   async pick() {
     const r = await dialog.showOpenDialog(this.window(), {
-      title: 'Загрузить материалы',
+      title: tr('Загрузить материалы'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Видео, музыка, фото', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'png', 'jpg', 'jpeg', 'webp', 'gif'] },
+        { name: tr('Видео, музыка, фото'), extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'png', 'jpg', 'jpeg', 'webp', 'gif'] },
       ],
     });
     if (r.canceled) return [];
@@ -117,7 +118,7 @@ class Materials {
 
   async download(id) {
     const info = await this.client.request('GET', '/api/materials/files/' + id + '/url');
-    const r = await dialog.showSaveDialog(this.window(), { title: 'Сохранить', defaultPath: info.name });
+    const r = await dialog.showSaveDialog(this.window(), { title: tr('Сохранить'), defaultPath: info.name });
     if (r.canceled || !r.filePath) return { saved: false };
     const key = 'd' + id;
     const ctl = new AbortController();
@@ -163,7 +164,7 @@ class Materials {
     const p = (ov.projects || []).find((x) => x.id === project);
     if (!p) throw err('not_found');
     const { files } = await this.client.request('GET', '/api/materials/projects/' + project + '/files');
-    const r = await dialog.showOpenDialog(this.window(), { title: 'Куда сохранить проект "' + p.title + '"', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(this.window(), { title: tr('Куда сохранить проект "') + p.title + '"', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return { saved: false };
     const root = path.join(r.filePaths[0], safeName(p.title));
     const key = 'p' + project;

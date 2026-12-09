@@ -1,7 +1,7 @@
 {
   "name": "twenty-words-studio",
   "productName": "Twenty Words Studio",
-  "version": "0.8.9",
+  "version": "0.9.0",
   "description": "Рабочее приложение команды Twenty Words Studio",
   "main": "src/main/main.js",
   "author": "Twenty Words Studio",
@@ -18,6 +18,8 @@
     "productName": "Twenty Words Studio",
     "files": [
       "src/**/*",
+      "!src/assets/emoji/Twi/**",
+      "!src/assets/emoji/twi/**",
       "data/config.json",
       "data/tools.json",
       "package.json"

@@ -24,7 +24,7 @@ const CR = {
   starting: false,
 };
 
-const CORE_VIEWS = { home: 'Главная', chat: 'Чат', projects: 'Проекты', assistant: 'Ассистент', contrib: 'Вклад', materials: 'Материалы', bugs: 'Баги', tools: 'Инструменты' };
+const CORE_VIEWS = { home: tr('Главная'), chat: tr('Чат'), projects: tr('Проекты'), assistant: tr('Ассистент'), contrib: tr('Вклад'), materials: tr('Материалы'), bugs: tr('Баги'), tools: tr('Инструменты') };
 const CORE_GAP = 30 * 60 * 1000;
 const H = 3600e3;
 const DAYMS = 864e5;
@@ -47,13 +47,13 @@ function weekKey(t) {
 
 function coreDur(sec) {
   const m = Math.round(sec / 60);
-  if (m < 60) return m + ' ' + plural(m, 'минуту', 'минуты', 'минут');
+  if (m < 60) return m + ' ' + plural(m, tr('минуту'), tr('минуты'), tr('минут'));
   const hh = Math.floor(m / 60);
   const mm = m % 60;
-  return hh + ' ' + plural(hh, 'час', 'часа', 'часов') + (mm ? ' ' + mm + ' мин' : '');
+  return hh + ' ' + plural(hh, tr('час'), tr('часа'), tr('часов')) + (mm ? ' ' + mm + tr(' мин') : '');
 }
 
-const fmtDays = (n) => n + ' ' + plural(n, 'день', 'дня', 'дней');
+const fmtDays = (n) => n + ' ' + plural(n, tr('день'), tr('дня'), tr('дней'));
 
 // ---------- память ----------
 
@@ -196,9 +196,9 @@ function pickUseful() {
     for (const t of BG.list.filter((x) => x.user === S.me.id)) {
       const seen = (CR.mem.ticketsSeen || {})[t.id] || 0;
       if (t.status === 'closed' && t.checked > seen) {
-        list.push({ topic: 'ticket_decision', key: 'td' + t.id, vars: { id: t.id, verdict: (VERDICTS[t.verdict] || 'закрыт').toLowerCase() }, ticket: t.id, action: { label: 'К тикету', go: () => { setView('bugs'); showTicket(t.id); } } });
+        list.push({ topic: 'ticket_decision', key: 'td' + t.id, vars: { id: t.id, verdict: (VERDICTS[t.verdict] || tr('закрыт')).toLowerCase() }, ticket: t.id, action: { label: tr('К тикету'), go: () => { setView('bugs'); showTicket(t.id); } } });
       } else if (t.unread > 0) {
-        list.push({ topic: 'ticket_reply', key: 'tr' + t.id + '.' + t.messages, vars: { id: t.id }, action: { label: 'К тикету', go: () => { setView('bugs'); showTicket(t.id); } } });
+        list.push({ topic: 'ticket_reply', key: 'tr' + t.id + '.' + t.messages, vars: { id: t.id }, action: { label: tr('К тикету'), go: () => { setView('bugs'); showTicket(t.id); } } });
       }
     }
   }
@@ -214,10 +214,10 @@ function pickUseful() {
       if (!top || r.unread > top.unread) top = r;
     }
   }
-  if (dm) list.push({ topic: 'unread_dm', key: 'dm' + dm, cd: 30 * 60e3, vars: { n: dm }, action: { label: 'Открыть чат', go: () => setView('chat') } });
-  if (rooms) list.push({ topic: 'unread_rooms', key: 'rm' + rooms, cd: 30 * 60e3, vars: { n: rooms, room: top ? top.title : '' }, action: { label: 'Открыть чат', go: () => { setView('chat'); if (top) openRoom(top.id); } } });
+  if (dm) list.push({ topic: 'unread_dm', key: 'dm' + dm, cd: 30 * 60e3, vars: { n: dm }, action: { label: tr('Открыть чат'), go: () => setView('chat') } });
+  if (rooms) list.push({ topic: 'unread_rooms', key: 'rm' + rooms, cd: 30 * 60e3, vars: { n: rooms, room: top ? top.title : '' }, action: { label: tr('Открыть чат'), go: () => { setView('chat'); if (top) openRoom(top.id); } } });
   // отчёт по напоминанию
-  if (typeof dueReminders === 'function' && dueReminders().length) list.push({ topic: 'report_due', key: 'rep', cd: 3 * H, vars: {}, action: { label: 'Ко вкладу', go: () => setView('contrib') } });
+  if (typeof dueReminders === 'function' && dueReminders().length) list.push({ topic: 'report_due', key: 'rep', cd: 3 * H, vars: {}, action: { label: tr('Ко вкладу'), go: () => setView('contrib') } });
   // новое в ленте с прошлого раза (только чужое)
   if (CR.fresh && typeof FD !== 'undefined' && CR.prevLast) {
     const n = FD.items.filter((f) => f.at > CR.prevLast && f.user !== S.me.id).length;
@@ -240,7 +240,7 @@ function pickFun() {
   const never = sections.filter((v) => !(m.seenViews || {})[v]);
   if (never.length && (m.sessions || 0) >= 2) {
     const v = pick1(never);
-    add('never_visited', DAYMS, { sec: CORE_VIEWS[v] }, 3, { label: 'Заглянуть', go: () => setView(v) });
+    add('never_visited', DAYMS, { sec: CORE_VIEWS[v] }, 3, { label: tr('Заглянуть'), go: () => setView(v) });
   }
   const wk = (m.weeks || {})[weekKey(now)] || {};
   const fav = Object.entries(wk).filter(([v]) => v !== 'home').sort((a, b) => b[1] - a[1])[0];
@@ -254,16 +254,16 @@ function pickFun() {
   if (wd === 5) add('friday', DAYMS, {}, 2);
   const f = m.focus || {};
   if ((f.n || 0) >= 3) add('focus_stats', 3 * DAYMS, { n: f.n, min: f.min || 0, h: Math.round((f.min || 0) / 60) });
-  if (!f.n && (m.sessions || 0) >= 5) add('focus_never', 3 * DAYMS, {}, 2, { label: 'Попробовать', go: () => toggleFocusPanel(document.querySelector('.feed-focus')) });
+  if (!f.n && (m.sessions || 0) >= 5) add('focus_never', 3 * DAYMS, {}, 2, { label: tr('Попробовать'), go: () => toggleFocusPanel(document.querySelector('.feed-focus')) });
   const models = Object.entries(m.models || {}).sort((a, b) => b[1] - a[1]);
   if (models[0] && models[0][1] >= 10) {
     const q = typeof AI !== 'undefined' ? (AI.models || []).find((x) => x.model === models[0][0]) : null;
     add('model_love', 7 * DAYMS, { model: q ? q.label : models[0][0] }, 2);
   }
-  if ((m.tokens || 0) >= 100000) add('tokens_big', 7 * DAYMS, { tokens: Math.round(m.tokens / 1000) + ' тысяч' }, 2);
+  if ((m.tokens || 0) >= 100000) add('tokens_big', 7 * DAYMS, { tokens: Math.round(m.tokens / 1000) + tr(' тысяч') }, 2);
   const mus = Object.entries(m.music || {}).sort((a, b) => b[1] - a[1]);
   if (!mus.length && (m.sessions || 0) >= 4) add('music_none', 3 * DAYMS, {}, 2);
-  if (mus[0] && mus[0][1] >= 5) add('music_src', 7 * DAYMS, { src: { studio: 'музыку студии', folder: 'свою папку с музыкой', radio: 'радио' }[mus[0][0]] || 'музыку' }, 1);
+  if (mus[0] && mus[0][1] >= 5) add('music_src', 7 * DAYMS, { src: { studio: tr('музыку студии'), folder: tr('свою папку с музыкой'), radio: tr('радио') }[mus[0][0]] || tr('музыку') }, 1);
   for (const n of [10, 25, 50, 100, 250, 500]) if (m.sessions === n) add('milestone', 1e15, { n }, 6, null, 'milestone' + n);
   if (m.first && now - m.first >= 30 * DAYMS && now - m.first < 40 * DAYMS) add('month_in', 1e15, {}, 5);
   add('joke', 0, {}, 2);
@@ -287,7 +287,8 @@ function pickGreeting() {
   return { topic: 'back_short', vars: {} };
 }
 
-const lowerFirst = (s) => (s && /^[А-ЯЁA-Z]/.test(s) && !/^[А-ЯЁA-Z]{2}/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+// По-английски "I" и "I'm" остаются с заглавной.
+const lowerFirst = (s) => (s && /^[А-ЯЁA-Z]/.test(s) && !/^[А-ЯЁA-Z]{2}/.test(s) && !/^I\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const upperFirst = (s) => (s ? s.replace(/^(["(]?)(.)/, (_, q, c) => q + c.toUpperCase()) : s);
 
 // Картинка Юны: вид из настроек (a, b, c) и настроение темы.
@@ -399,9 +400,9 @@ function coreFrame(body, wide, mood) {
   hideCoreCard(true);
   const pic = h('div', { class: 'core-pic' }, h('img', { src: yunaPic(mood), alt: '', draggable: 'false' }));
   const card = h('div', { class: 'core-card' + (wide ? ' is-wide' : '') },
-    h('button', { class: 'core-x', type: 'button', title: 'Закрыть', text: 'x', onclick: () => hideCoreCard() }),
+    h('button', { class: 'core-x', type: 'button', title: tr('Закрыть'), text: 'x', onclick: () => hideCoreCard() }),
     pic,
-    h('div', { class: 'core-main' }, h('div', { class: 'core-name' }, h('b', { text: 'Юна' }), h('span', { class: 'muted small', text: 'ваш помощник' })), body));
+    h('div', { class: 'core-main' }, h('div', { class: 'core-name' }, h('b', { text: tr('Юна') }), h('span', { class: 'muted small', text: tr('ваш помощник') })), body));
   card.addEventListener('mouseenter', () => clearTimeout(CR.hideTimer));
   card.addEventListener('mouseleave', () => armCoreHide());
   document.querySelector('.home-stage').append(card);
@@ -418,14 +419,14 @@ function showCoreCard(msg) {
   const body = h('div', { class: 'core-body' }, ...msg.parts.map((t) => h('p', { text: t })));
   const row = h('div', { class: 'core-actions' });
   if (msg.action) row.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: msg.action.label, onclick: () => { hideCoreCard(); msg.action.go(); } }));
-  row.append(h('button', { class: 'btn btn-s', type: 'button', text: 'Ясно', onclick: () => hideCoreCard() }));
+  row.append(h('button', { class: 'btn btn-s', type: 'button', text: tr('Ясно'), onclick: () => hideCoreCard() }));
   if (msg.offable) {
-    row.append(h('button', { class: 'b-link', type: 'button', text: 'не напоминай об этом', onclick: () => {
+    row.append(h('button', { class: 'b-link', type: 'button', text: tr('не напоминай об этом'), onclick: () => {
       CR.mem.off = CR.mem.off || {};
       CR.mem.off[msg.offable] = 1;
       CR.dirty = true;
       hideCoreCard();
-      toast('Хорошо, об этом больше не буду.');
+      toast(tr('Хорошо, об этом больше не буду.'));
     } }));
   }
   body.append(row);
@@ -453,9 +454,9 @@ function coreOnView() {
 
 function showMeet() {
   const me = (CR.mem && CR.mem.me) || {};
-  const name = h('input', { maxlength: '30', placeholder: 'Имя или ник', value: me.name || '' });
+  const name = h('input', { maxlength: '30', placeholder: tr('Имя или ник'), value: me.name || '' });
   let gender = me.gender || 'm';
-  const seg = segOf([['m', 'Мужской'], ['f', 'Женский']], gender, (v) => {
+  const seg = segOf([['m', tr('Мужской')], ['f', tr('Женский')]], gender, (v) => {
     gender = v;
   });
   const save = () => {
@@ -481,13 +482,13 @@ function showMeet() {
     if (e.key === 'Enter') save();
   });
   const body = h('div', { class: 'core-body' },
-    h('p', { text: 'Здравствуйте! Я Юна, ваш персональный помощник. Буду подсказывать, где что непрочитано, и иногда болтать. Как мне к вам обращаться?' }),
-    h('label', { class: 'field' }, h('span', { text: 'Имя или ник' }), name),
-    h('div', { class: 'field' }, h('span', { text: 'В каком роде к вам обращаться' }), seg),
-    h('p', { class: 'muted small', text: 'Это и всё, что я о вас помню, кроме счётчиков вроде "сколько минут в Проектах". Память зашифрована вашим паролем: даже основатели её не видят.' }),
+    h('p', { text: tr('Здравствуйте! Я Юна, ваш персональный помощник. Буду подсказывать, где что непрочитано, и иногда болтать. Как мне к вам обращаться?') }),
+    h('label', { class: 'field' }, h('span', { text: tr('Имя или ник') }), name),
+    h('div', { class: 'field' }, h('span', { text: tr('В каком роде к вам обращаться') }), seg),
+    h('p', { class: 'muted small', text: tr('Это и всё, что я о вас помню, кроме счётчиков вроде "сколько минут в Проектах". Память зашифрована вашим паролем: даже основатели её не видят.') }),
     h('div', { class: 'core-actions' },
-      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Запомнить', onclick: save }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Позже', onclick: () => { hideCoreCard(); coreSchedule(); } })));
+      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Запомнить'), onclick: save }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Позже'), onclick: () => { hideCoreCard(); coreSchedule(); } })));
   coreFrame(body, true, moodOf('meet'));
   setTimeout(() => name.focus(), 50);
 }
@@ -500,15 +501,15 @@ function renderCoreSettings() {
   box.innerHTML = '';
   const me = (CR.mem && CR.mem.me) || {};
   box.append(
-    h('div', { class: 'field' }, h('span', { text: 'Как часто' }), segOf([['often', 'Раз в 15-20 минут'], ['rare', 'Раз в час'], ['off', 'Молчит']], coreMode(), (v) => {
+    h('div', { class: 'field' }, h('span', { text: tr('Как часто') }), segOf([['often', tr('Раз в 15-20 минут')], ['rare', tr('Раз в час')], ['off', tr('Молчит')]], coreMode(), (v) => {
       saveLook({ coreMode: v });
       if (v === 'off') hideCoreCard();
       else coreSchedule();
     })),
-    h('p', { class: 'muted small', text: 'Юна появляется только на главной и никогда во время фокуса.' }),
-    h('div', { class: 'field' }, h('span', { text: 'Как выглядит' }),
+    h('p', { class: 'muted small', text: tr('Юна появляется только на главной и никогда во время фокуса.') }),
+    h('div', { class: 'field' }, h('span', { text: tr('Как выглядит') }),
       h('div', { class: 'yuna-looks' }, ...YUNA_LOOKS.map((l) => h('button', {
-        class: 'yuna-look' + (yunaLook() === l ? ' is-on' : ''), type: 'button', title: { a: 'Тёмные волосы', b: 'Рыжие волосы', c: 'Аниме' }[l],
+        class: 'yuna-look' + (yunaLook() === l ? ' is-on' : ''), type: 'button', title: { a: tr('Тёмные волосы'), b: tr('Рыжие волосы'), c: tr('Аниме') }[l],
         onclick: async () => {
           await saveLook({ yunaLook: l });
           renderCoreSettings();
@@ -517,16 +518,16 @@ function renderCoreSettings() {
         },
       }, h('img', { src: yunaPic('smile', l), alt: '' }))))),
     h('div', { class: 'row between' },
-      h('span', { class: 'small', text: me.name ? 'Обращается к вам: ' + me.name + (me.gender === 'f' ? ' (ж)' : ' (м)') : 'Ещё не познакомились' }),
-      h('button', { class: 'btn btn-s', type: 'button', text: me.name ? 'Изменить' : 'Познакомиться', onclick: () => { setView('home'); CR.meetAsked = true; setTimeout(showMeet, 300); } })),
+      h('span', { class: 'small', text: me.name ? tr('Обращается к вам: ') + me.name + (me.gender === 'f' ? tr(' (ж)') : tr(' (м)')) : tr('Ещё не познакомились') }),
+      h('button', { class: 'btn btn-s', type: 'button', text: me.name ? tr('Изменить') : tr('Познакомиться'), onclick: () => { setView('home'); CR.meetAsked = true; setTimeout(showMeet, 300); } })),
     h('div', { class: 'row between wrap gap-s' },
       h('span', { class: 'small', text: typeof questSummary === 'function' ? questSummary() : '' }),
       h('div', { class: 'row gap-s' },
-        h('button', { class: 'btn btn-s', type: 'button', text: 'Подсказки (F1)', onclick: () => openYuna('kb') }),
-        h('button', { class: 'btn btn-s', type: 'button', text: 'Обучение', onclick: () => openYuna('quest') }))),
-    h('p', { class: 'muted small', text: 'Что Юна помнит: заходы, сколько минут в каждом разделе, серию дней, фокус-сессии, любимую модель ассистента и токены, какой источник музыки чаще, пройденные шаги обучения. Что не помнит никогда: браузер, тексты чатов, ассистента и отчётов, с кем вы переписываетесь, имена файлов. Память хранится на сервере, зашифрованная вашим паролем: ни сервер, ни основатели её не прочитают. Если пароль сбросят, память начнётся заново.' }),
-    h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Забыть всё', onclick: async () => {
-      if (!(await modal({ title: 'Юна забудет всё?', body: 'Имя, счётчики и всё, что Юна показывала. Начнём знакомство заново.', ok: 'Забыть', danger: true }))) return;
+        h('button', { class: 'btn btn-s', type: 'button', text: tr('Подсказки (F1)'), onclick: () => openYuna('kb') }),
+        h('button', { class: 'btn btn-s', type: 'button', text: tr('Обучение'), onclick: () => openYuna('quest') }))),
+    h('p', { class: 'muted small', text: tr('Что Юна помнит: заходы, сколько минут в каждом разделе, серию дней, фокус-сессии, любимую модель ассистента и токены, какой источник музыки чаще, пройденные шаги обучения. Что не помнит никогда: браузер, тексты чатов, ассистента и отчётов, с кем вы переписываетесь, имена файлов. Память хранится на сервере, зашифрованная вашим паролем: ни сервер, ни основатели её не прочитают. Если пароль сбросят, память начнётся заново.') }),
+    h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Забыть всё'), onclick: async () => {
+      if (!(await modal({ title: tr('Юна забудет всё?'), body: tr('Имя, счётчики и всё, что Юна показывала. Начнём знакомство заново.'), ok: tr('Забыть'), danger: true }))) return;
       try {
         CR.mem = (await call(studio.core.forget())) || {};
       } catch {
@@ -536,7 +537,7 @@ function renderCoreSettings() {
       CR.fresh = false;
       hideCoreCard(true);
       renderCoreSettings();
-      toast('Готово. Юна вас не помнит.');
+      toast(tr('Готово. Юна вас не помнит.'));
     } }),
   );
 }

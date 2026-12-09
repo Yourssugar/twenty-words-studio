@@ -8,6 +8,7 @@
 // - скачивания, новые окна, переходы на чужие адреса и разрешения браузера запрещены.
 // Сообщения консоли страницы уходят в главное окно, в панель "Консоль".
 
+const { tr } = require('./i18n');
 const { BrowserWindow, session } = require('electron');
 const path = require('path');
 
@@ -38,9 +39,9 @@ function pickStart(files) {
 }
 
 function noStartPage() {
-  return '<!doctype html><meta charset="utf-8"><title>Нет страницы</title>' +
+  return tr('<!doctype html><meta charset="utf-8"><title>Нет страницы</title>') +
     '<body style="font:15px system-ui;background:#111;color:#ddd;padding:40px">' +
-    '<h2>В проекте нет html-файла</h2><p>Добавьте index.html: с него начинается запуск.</p></body>';
+    tr('<h2>В проекте нет html-файла</h2><p>Добавьте index.html: с него начинается запуск.</p></body>');
 }
 
 class Runner {
@@ -62,7 +63,7 @@ class Runner {
       run.start = pickStart(map);
       run.logs = [];
       this.notify('run:log', { key, clear: true });
-      run.win.setTitle('Запуск: ' + title);
+      run.win.setTitle(tr('Запуск: ') + title);
       run.win.loadURL(this.url(key, run.start));
       if (run.win.isMinimized()) run.win.restore();
       run.win.focus();
@@ -107,7 +108,7 @@ class Runner {
     ses.setPermissionCheckHandler(() => false);
     ses.on('will-download', (e, item) => {
       e.preventDefault();
-      this.log(key, 'warning', 'Скачивание заблокировано: ' + item.getFilename());
+      this.log(key, 'warning', tr('Скачивание заблокировано: ') + item.getFilename());
     });
     ses.webRequest.onBeforeRequest((details, cb) => {
       let u;
@@ -122,14 +123,14 @@ class Runner {
       if (['http', 'https', 'ws', 'wss'].includes(scheme)) {
         const blocked = this.blockedHost && this.blockedHost();
         if (blocked && u.hostname === blocked) {
-          this.log(key, 'warning', 'Запрос к серверу студии заблокирован: ' + u.origin);
+          this.log(key, 'warning', tr('Запрос к серверу студии заблокирован: ') + u.origin);
           return cb({ cancel: true });
         }
         if (run.net) return cb({ cancel: false });
-        this.log(key, 'warning', 'Сеть выключена, запрос не ушёл: ' + details.url.slice(0, 200));
+        this.log(key, 'warning', tr('Сеть выключена, запрос не ушёл: ') + details.url.slice(0, 200));
         return cb({ cancel: true });
       }
-      this.log(key, 'warning', 'Адрес заблокирован: ' + details.url.slice(0, 200));
+      this.log(key, 'warning', tr('Адрес заблокирован: ') + details.url.slice(0, 200));
       cb({ cancel: true });
     });
   }
@@ -164,7 +165,7 @@ class Runner {
       }
     }
     if (body === undefined) {
-      if (!/favicon\.ico$/i.test(rel)) this.log(key, 'error', 'Нет файла: ' + rel);
+      if (!/favicon\.ico$/i.test(rel)) this.log(key, 'error', tr('Нет файла: ') + rel);
       return new Response('not found', { status: 404, headers });
     }
     const type = TYPES[path.extname(rel).toLowerCase()] || 'text/plain; charset=utf-8';
@@ -175,7 +176,7 @@ class Runner {
     const win = new BrowserWindow({
       width: 1100,
       height: 760,
-      title: 'Запуск: ' + run.title,
+      title: tr('Запуск: ') + run.title,
       backgroundColor: '#ffffff',
       autoHideMenuBar: true,
       webPreferences: {
@@ -192,7 +193,7 @@ class Runner {
     this.onWindow(win);
     const wc = win.webContents;
     wc.setWindowOpenHandler(({ url }) => {
-      this.log(key, 'warning', 'Новые окна запрещены: ' + String(url).slice(0, 200));
+      this.log(key, 'warning', tr('Новые окна запрещены: ') + String(url).slice(0, 200));
       return { action: 'deny' };
     });
     const guard = (e, url) => {
@@ -204,7 +205,7 @@ class Runner {
         /* битый адрес */
       }
       e.preventDefault();
-      this.log(key, 'warning', 'Переход заблокирован: ' + String(url).slice(0, 200));
+      this.log(key, 'warning', tr('Переход заблокирован: ') + String(url).slice(0, 200));
     };
     wc.on('will-navigate', guard);
     wc.on('will-redirect', guard);
@@ -223,14 +224,14 @@ class Runner {
       if (!run.net && msg.includes('Content Security Policy')) {
         if (/^Fetch API cannot load|^Refused to connect/.test(msg)) return; // дубль предыдущей строки
         const m = msg.match(/'((?:https?|wss?):[^']+)'/) || msg.match(/((?:https?|wss?):\/\/\S+)/);
-        this.log(key, 'warning', 'Сеть выключена (галочка "Сеть" в проекте), не ушло: ' + (m ? m[1] : msg), where);
+        this.log(key, 'warning', tr('Сеть выключена (галочка "Сеть" в проекте), не ушло: ') + (m ? m[1] : msg), where);
         return;
       }
       this.log(key, lv === 'warning' ? 'warning' : lv === 'error' ? 'error' : 'info', msg, where);
     });
-    wc.on('render-process-gone', (_e, d) => this.log(key, 'error', 'Страница упала: ' + d.reason));
+    wc.on('render-process-gone', (_e, d) => this.log(key, 'error', tr('Страница упала: ') + d.reason));
     wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
-      if (isMain && code !== -3) this.log(key, 'error', 'Не загрузилось: ' + desc + ' ' + String(url).slice(0, 200));
+      if (isMain && code !== -3) this.log(key, 'error', tr('Не загрузилось: ') + desc + ' ' + String(url).slice(0, 200));
     });
     wc.on('before-input-event', (e, input) => {
       if (input.type !== 'keyDown') return;

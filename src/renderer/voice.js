@@ -1,6 +1,7 @@
 // Голос в чатах.
 //
-// Озвучка: синтезатор речи, который уже есть в системе (speechSynthesis), без сервера и интернета.
+// Озвучка: синтезатор речи, который уже есть в системе (speechSynthesis), или скачанный голос
+// Piper (Профиль, "Голос озвучки"). Всё на этом компьютере, без сервера и интернета.
 //   - Кнопка "прочитать" у чужих сообщений и у ответов ассистента, повторное нажатие "стоп".
 //   - Галочка "Читать вслух новые сообщения" (Профиль, Приложение): новое сообщение читается
 //     один раз, когда человек его правда видит: окно активно, нужный раздел открыт, строка
@@ -27,9 +28,9 @@ const SAY_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 
 // Что читать вслух: без кода, ссылок и разметки.
 function speakable(text) {
   return String(text || '')
-    .replace(/```[\s\S]*?```/g, ' Тут блок кода. ')
+    .replace(/```[\s\S]*?```/g, tr(' Тут блок кода. '))
     .replace(/`([^`]*)`/g, '$1')
-    .replace(/https?:\/\/\S+/g, ' ссылка ')
+    .replace(/https?:\/\/\S+/g, tr(' ссылка '))
     .replace(/[#*_>|~]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -56,7 +57,7 @@ function pickVoice(text) {
   if (!ru.length) {
     if (!SAY.warned && voices.length) {
       SAY.warned = true;
-      toast('В системе нет русского голоса. Windows: Параметры, Время и язык, Речь, Добавить голоса, Русский.');
+      toast(tr('В системе нет русского голоса. Windows: Параметры, Время и язык, Речь, Добавить голоса, Русский.'));
     }
     return null;
   }
@@ -64,8 +65,109 @@ function pickVoice(text) {
 }
 if (window.speechSynthesis) speechSynthesis.addEventListener('voiceschanged', () => {});
 
+// ---------- голоса Piper ----------
+// Скачиваются в Профиле и работают без интернета, синтез на этом компьютере (src/main/tts.js).
+// Для русского и английского текста свой выбор: 'system' (голос Windows) или 'id:номер голоса'.
+
+const TTS = {
+  list: null, // { supported, engine, voices: [...] }
+  progress: new Map(), // id голоса -> { phase, got, size }
+  audio: null,
+  playing: false,
+  gen: 0, // растёт при "стоп": опоздавший звук не играет
+  failed: false,
+};
+
+const TTS_ERRORS = {
+  network: tr('Не удалось скачать голос: нет связи с GitHub.'),
+  download_failed: tr('Файл голоса не нашёлся на GitHub. Попробуйте позже.'),
+  bad_package: tr('Скачанный файл не совпал с ожидаемым. Попробуйте ещё раз.'),
+  cancelled: tr('Загрузка отменена.'),
+  tts_unpack: tr('Не получилось распаковать голос. Нужна Windows 10 или новее.'),
+  tts_unsupported: tr('Голоса Piper работают только в Windows 10 и 11 (64 бита).'),
+  tts_not_installed: tr('Голос не скачан. Профиль, "Голос озвучки".'),
+  tts_failed: tr('Голос Piper не сработал, читаю голосом Windows.'),
+};
+const ttsErr = (code) => TTS_ERRORS[code] || errText(code);
+
+const TTS_SAMPLE = {
+  ru: 'Привет! Так я буду читать новые сообщения в чате.',
+  en: 'Hi! This is how I will read new messages in the chat.',
+};
+
+const ttsPref = (lang) => localStorage.getItem('tw:tts-' + lang) || 'system';
+
+function ttsPick(text) {
+  if (!TTS.list || !TTS.list.engine) return null;
+  const pref = ttsPref(/[а-яё]/i.test(text) ? 'ru' : 'en');
+  if (pref === 'system') return null;
+  const [voice, sid] = pref.split(':');
+  const v = TTS.list.voices.find((x) => x.id === voice && x.installed);
+  return v ? { voice, sid: Number(sid) || 0 } : null;
+}
+
+function ttsFetch(item) {
+  if (!item.wav) item.wav = call(studio.tts.speak(item.p.voice, item.p.sid, item.text));
+  return item.wav;
+}
+
+async function sayPiper(item) {
+  const gen = TTS.gen;
+  TTS.playing = true;
+  let wav;
+  try {
+    wav = await ttsFetch(item);
+  } catch (err) {
+    if (gen !== TTS.gen) return;
+    TTS.playing = false;
+    if (!TTS.failed) {
+      TTS.failed = true;
+      toast(err.code === 'tts_not_installed' ? ttsErr(err.code) : TTS_ERRORS.tts_failed);
+    }
+    item.p = null; // этот кусок прочитает голос Windows
+    SAY.queue.unshift(item);
+    sayNext();
+    return;
+  }
+  if (gen !== TTS.gen) return;
+  // Пока играет этот кусок, следующий уже готовится: так нет паузы между предложениями.
+  const nxt = SAY.queue[0];
+  if (nxt) {
+    if (nxt.p === undefined) nxt.p = ttsPick(nxt.text);
+    if (nxt.p) ttsFetch(nxt).catch(() => {});
+  }
+  const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+  const a = new Audio(url);
+  TTS.audio = a;
+  const done = () => {
+    URL.revokeObjectURL(url);
+    if (TTS.audio !== a) return;
+    TTS.audio = null;
+    TTS.playing = false;
+    setTimeout(sayNext, 60);
+  };
+  a.onended = done;
+  a.onerror = done;
+  a.play().catch(done);
+}
+
+function ttsPreview(voice, sid, lang) {
+  sayStop();
+  SAY.queue.push({ key: 'tts-preview', text: TTS_SAMPLE[lang], p: { voice, sid } });
+  sayNext();
+}
+
+async function ttsLoad() {
+  try {
+    TTS.list = await call(studio.tts.list());
+  } catch {
+    TTS.list = null;
+  }
+  renderTtsSettings();
+}
+
 function sayNext() {
-  if (speechSynthesis.speaking || speechSynthesis.pending) return;
+  if (TTS.playing || speechSynthesis.speaking || speechSynthesis.pending) return;
   const next = SAY.queue.shift();
   if (!next) {
     SAY.current = '';
@@ -74,6 +176,11 @@ function sayNext() {
   }
   SAY.current = next.key;
   sayButtonsUpdate();
+  if (next.p === undefined) next.p = ttsPick(next.text);
+  if (next.p) {
+    sayPiper(next);
+    return;
+  }
   const u = new SpeechSynthesisUtterance(next.text);
   const v = pickVoice(next.text);
   if (v) {
@@ -94,13 +201,17 @@ function sayQueue(key, text) {
 function sayStop() {
   SAY.queue = [];
   SAY.current = '';
+  TTS.gen++;
+  TTS.playing = false;
+  if (TTS.audio) TTS.audio.pause();
+  TTS.audio = null;
   if (window.speechSynthesis) speechSynthesis.cancel();
   sayButtonsUpdate();
 }
 
 // Кнопка "прочитать" у сообщения. key: 'm' + id для чата, 'a' + id для ассистента.
 function sayButton(key, text) {
-  const b = h('button', { class: 'mini say-btn', type: 'button', dataset: { say: key }, text: SAY.current === key ? 'стоп' : 'прочитать' });
+  const b = h('button', { class: 'mini say-btn', type: 'button', dataset: { say: key }, text: SAY.current === key ? tr('стоп') : tr('прочитать') });
   b.addEventListener('click', () => {
     if (SAY.current === key) {
       sayStop();
@@ -114,7 +225,7 @@ function sayButton(key, text) {
 }
 
 function sayButtonsUpdate() {
-  for (const b of document.querySelectorAll('.say-btn')) b.textContent = SAY.current === b.dataset.say ? 'стоп' : 'прочитать';
+  for (const b of document.querySelectorAll('.say-btn')) b.textContent = SAY.current === b.dataset.say ? tr('стоп') : tr('прочитать');
 }
 
 // ---------- авточтение ----------
@@ -212,7 +323,7 @@ const MIC_MAX = 120000; // дольше двух минут не пишем
 const MIC_MIN = 600;
 
 function micButton(textarea) {
-  const btn = h('button', { class: 'btn btn-ico mic-btn', type: 'button', title: 'Голосовой ввод: зажмите и говорите. Или нажмите, скажите и нажмите ещё раз. Esc отменить.' });
+  const btn = h('button', { class: 'btn btn-ico mic-btn', type: 'button', title: tr('Голосовой ввод: зажмите и говорите. Или нажмите, скажите и нажмите ещё раз. Esc отменить.') });
   btn.innerHTML = SAY_ICON;
   btn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
@@ -222,7 +333,7 @@ function micButton(textarea) {
       MIC.stopOnUp = true; // второе нажатие в режиме "нажал, сказал, нажал"
       return;
     }
-    if (MIC.state !== 'idle') return;
+    if (MIC.state !== 'idle' || (typeof CP !== 'undefined' && CP.rec)) return; // идёт запись голосового
     MIC.downAt = Date.now();
     MIC.stopOnUp = false;
     micStart(btn, textarea);
@@ -266,7 +377,7 @@ async function micStart(btn, ta) {
   } catch {
     MIC.state = 'idle';
     micUI();
-    toast('Нет доступа к микрофону. Проверьте, что он подключён и разрешён: Параметры Windows, Конфиденциальность, Микрофон.');
+    toast(tr('Нет доступа к микрофону. Проверьте, что он подключён и разрешён: Параметры Windows, Конфиденциальность, Микрофон.'));
     return;
   }
   const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
@@ -308,7 +419,7 @@ async function micDone() {
   MIC.stream = null;
   MIC.chunks = [];
   if (MIC.cancelled || long < MIC_MIN || blob.size < 200) {
-    if (!MIC.cancelled) toast('Зажмите кнопку и говорите, отпустите, когда закончите.');
+    if (!MIC.cancelled) toast(tr('Зажмите кнопку и говорите, отпустите, когда закончите.'));
     MIC.state = 'idle';
     micUI();
     sayCheck();
@@ -319,7 +430,7 @@ async function micDone() {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const r = await call(studio.voice.transcribe(MIC.id, bytes, 'audio/webm'));
     const text = (r && r.text) || '';
-    if (!text) toast('Не расслышал. Попробуйте ещё раз, поближе к микрофону.');
+    if (!text) toast(tr('Не расслышал. Попробуйте ещё раз, поближе к микрофону.'));
     else micInsert(MIC.ta, text);
   } catch (err) {
     toast(errText(err.code));
@@ -351,7 +462,7 @@ function micInsert(ta, text) {
 studio.voice.onState((s) => {
   if (s.id === MIC.id && MIC.btn) {
     MIC.btn.classList.toggle('is-waiting', s.state === 'waiting');
-    MIC.btn.title = s.state === 'waiting' ? 'Нет связи, запись ждёт и уйдёт сама' : MIC.btn.title;
+    MIC.btn.title = s.state === 'waiting' ? tr('Нет связи, запись ждёт и уйдёт сама') : MIC.btn.title;
   }
 });
 
@@ -382,3 +493,161 @@ for (const [form, ta] of [['composer', 'composer-text'], ['ai-composer', 'ai-tex
     box.addEventListener('change', (e) => setAutoRead(e.target.checked));
   }
 }
+
+// ---------- Профиль: голос озвучки ----------
+
+const ttsMb = (n) => Math.round(n / 1048576) + tr(' МБ');
+
+// Голос LibriTTS: номер в своей группе (женские или мужские) -> номер диктора в модели.
+function libriSid(v, group, n) {
+  const list = (v.groups && v.groups[group]) || [];
+  return list[Math.max(0, Math.min(list.length - 1, n - 1))] || 0;
+}
+function libriLabel(v, sid) {
+  for (const g of ['f', 'm']) {
+    const i = ((v.groups && v.groups[g]) || []).indexOf(sid);
+    if (i >= 0) return (g === 'f' ? tr('женский') : tr('мужской')) + ' ' + (i + 1);
+  }
+  return '№' + sid;
+}
+
+function ttsVoiceLabel(v, sid) {
+  if (v.speakers > 1) return v.name + ', ' + libriLabel(v, sid);
+  return v.name + (v.gender ? ' (' + (v.gender === 'f' ? tr('женский') : tr('мужской')) + ')' : '');
+}
+
+function renderTtsSettings() {
+  const box = $('tts-settings');
+  if (!box) return;
+  box.innerHTML = '';
+  const L = TTS.list;
+  if (!L) return;
+  if (!L.supported) {
+    box.append(h('p', { class: 'muted small', text: TTS_ERRORS.tts_unsupported }));
+    return;
+  }
+  // Какой голос читает русский и какой английский текст.
+  const pickers = h('div', { class: 'tts-pickers' });
+  for (const [lang, label] of [['ru', tr('Русский текст')], ['en', tr('Английский текст')]]) {
+    const sel = h('select', {});
+    sel.append(h('option', { value: 'system', text: tr('Голос Windows') }));
+    for (const v of L.voices.filter((x) => x.lang === lang && x.installed)) {
+      const sid = v.speakers > 1 ? Number(localStorage.getItem('tw:tts-sid-' + v.id)) || libriSid(v, 'f', 1) : 0;
+      sel.append(h('option', { value: v.id + ':' + sid, text: ttsVoiceLabel(v, sid) }));
+    }
+    const cur = ttsPref(lang);
+    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : 'system';
+    sel.addEventListener('change', () => {
+      localStorage.setItem('tw:tts-' + lang, sel.value);
+      TTS.failed = false;
+    });
+    pickers.append(h('label', { class: 'field' }, h('span', { text: label }), sel));
+  }
+  box.append(pickers);
+
+  const list = h('div', { class: 'tts-list' });
+  for (const v of L.voices) list.append(ttsRow(v));
+  const details = h('details', { class: 'tts-voices' },
+    h('summary', { text: tr('Голоса Piper: скачать, прослушать, удалить') }),
+    h('p', { class: 'muted small', text: tr('Голос скачивается один раз и дальше работает без интернета, на этом компьютере. С первым голосом скачивается движок, ещё {0}.', ttsMb(L.engineSize)) }),
+    list);
+  if (TTS.open) details.open = true;
+  details.addEventListener('toggle', () => (TTS.open = details.open));
+  box.append(details);
+}
+
+function ttsRow(v) {
+  const pr = TTS.progress.get(v.id);
+  const busy = v.busy || !!pr;
+  const meta = [v.lang === 'ru' ? tr('русский') : tr('английский')];
+  if (v.speakers > 1) meta.push(tr('{0} голосов в одной модели', v.speakers));
+  else if (v.gender) meta.push(v.gender === 'f' ? tr('женский') : tr('мужской'));
+  meta.push(ttsMb(v.size), tr('лицензия: {0}', v.license));
+  const row = h('div', { class: 'tts-row' },
+    h('div', { class: 'grow' }, h('b', { text: v.name }), h('div', { class: 'muted small', text: meta.join(' · ') })));
+  const actions = h('div', { class: 'row gap-s tts-actions' });
+  if (busy) {
+    let text = tr('подготовка...');
+    if (pr && pr.phase === 'engine') text = tr('движок: {0} из {1}', ttsMb(pr.got || 0), ttsMb(pr.size || 0));
+    else if (pr && pr.phase === 'download') text = Math.floor(((pr.got || 0) / (pr.size || 1)) * 100) + '%';
+    else if (pr && pr.phase === 'unpack') text = tr('распаковка...');
+    actions.append(h('span', { class: 'muted small', text }), h('button', { class: 'btn btn-s', type: 'button', text: tr('Отмена'), onclick: () => studio.tts.cancel(v.id) }));
+  } else if (!v.installed) {
+    actions.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Скачать'), onclick: () => ttsInstall(v) }));
+  } else {
+    let sid = 0;
+    if (v.speakers > 1) {
+      // Голоса LibriTTS поделены на женские и мужские по высоте голоса, автоматически.
+      sid = Number(localStorage.getItem('tw:tts-sid-' + v.id)) || libriSid(v, 'f', 1);
+      const inF = (v.groups.f || []).includes(sid);
+      const group = h('select', {}, h('option', { value: 'f', text: tr('женские ({0})', v.groups.f.length) }), h('option', { value: 'm', text: tr('мужские ({0})', v.groups.m.length) }));
+      group.value = inF ? 'f' : 'm';
+      const num = h('input', { type: 'number', min: '1', class: 'tts-num', value: String(((inF ? v.groups.f : v.groups.m).indexOf(sid) + 1) || 1) });
+      const apply = () => {
+        num.max = String(v.groups[group.value].length);
+        const n = Math.max(1, Math.min(v.groups[group.value].length, Number(num.value) || 1));
+        num.value = String(n);
+        sid = libriSid(v, group.value, n);
+        localStorage.setItem('tw:tts-sid-' + v.id, String(sid));
+        // Если этот голос уже выбран для чтения, берём новый номер.
+        if (ttsPref(v.lang).split(':')[0] === v.id) localStorage.setItem('tw:tts-' + v.lang, v.id + ':' + sid);
+      };
+      group.addEventListener('change', () => {
+        num.value = '1';
+        apply();
+        renderTtsSettings();
+      });
+      num.addEventListener('change', () => {
+        apply();
+        renderTtsSettings();
+      });
+      num.max = String(v.groups[group.value].length);
+      actions.append(group, num);
+    }
+    actions.append(
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Прослушать'), onclick: () => ttsPreview(v.id, sid, v.lang) }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Удалить'), onclick: () => ttsRemove(v) }),
+    );
+  }
+  row.append(actions);
+  return row;
+}
+
+async function ttsInstall(v) {
+  TTS.progress.set(v.id, { phase: 'start' });
+  renderTtsSettings();
+  try {
+    TTS.list = await call(studio.tts.install(v.id));
+    // Первый скачанный голос сразу становится голосом для своего языка.
+    if (ttsPref(v.lang) === 'system') {
+      const sid = v.speakers > 1 ? libriSid(v, 'f', 1) : 0;
+      localStorage.setItem('tw:tts-' + v.lang, v.id + ':' + sid);
+    }
+    TTS.failed = false;
+    toast(tr('Голос {0} скачан.', v.name));
+  } catch (err) {
+    toast(ttsErr(err.code));
+  }
+  TTS.progress.delete(v.id);
+  ttsLoad();
+}
+
+async function ttsRemove(v) {
+  if (!(await modal({ title: tr('Удалить голос {0}?', v.name), body: tr('Файлы голоса удалятся с компьютера. Скачать его можно снова.'), ok: tr('Удалить'), danger: true }))) return;
+  sayStop();
+  try {
+    TTS.list = await call(studio.tts.remove(v.id));
+  } catch (err) {
+    toast(ttsErr(err.code));
+  }
+  if (ttsPref(v.lang).split(':')[0] === v.id) localStorage.setItem('tw:tts-' + v.lang, 'system');
+  renderTtsSettings();
+}
+
+studio.tts.onProgress((p) => {
+  TTS.progress.set(p.id, p);
+  const row = document.querySelector('.tts-voices');
+  if (row) renderTtsSettings();
+});
+
+ttsLoad();

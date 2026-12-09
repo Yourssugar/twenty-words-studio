@@ -59,7 +59,7 @@ applyTheme = function (id) {
   return t;
 };
 
-const SECTION_NAMES = { home: 'Главная', chat: 'Чат', projects: 'Проекты', assistant: 'Ассистент', contrib: 'Вклад', bugs: 'Баг-репорты', materials: 'Материалы', tools: 'Инструменты', admin: 'Админ', profile: 'Профиль' };
+const SECTION_NAMES = { home: tr('Главная'), chat: tr('Чат'), projects: tr('Проекты'), assistant: tr('Ассистент'), contrib: tr('Вклад'), bugs: tr('Баг-репорты'), materials: tr('Материалы'), tools: tr('Инструменты'), admin: tr('Админ'), profile: tr('Профиль') };
 function setTitleSection(view) {
   const el = $('tb-section');
   if (el) el.textContent = SECTION_NAMES[view] || '';
@@ -147,49 +147,49 @@ async function renderLookSettings(s) {
   dim.addEventListener('input', () => applyLook({ bgDim: Number(dim.value) }));
   dim.addEventListener('change', () => saveLook({ bgDim: Number(dim.value) }));
   look.append(
-    checkOf('Картинка темы на фоне главной и входа', s.bgImage, (v) => saveLook({ bgImage: v })),
-    checkOf('Частицы поверх картинки: снег, листья, пузыри, искры, дождь, огни', s.particles, (v) => saveLook({ particles: v })),
-    h('div', { class: 'field' }, h('span', { text: 'Затемнение картинки: ' + s.bgDim + '%' }), dim),
-    h('div', { class: 'field' }, h('span', { text: 'Анимации' }),
-      segOf([['auto', 'Как в Windows'], ['all', 'Все'], ['soft', 'Мягкие'], ['off', 'Выключены']], s.motion, (v) => saveLook({ motion: v }))),
-    checkOf('Короткий праздник: подтверждённый отчёт, цель месяца, первый переход по ссылке', s.celebrate, (v) => saveLook({ celebrate: v })),
-    checkOf('Экран "Сегодня" при первом входе за день (открыть снова: кнопка "Сегодня" вверху)', s.todayScreen, (v) => saveLook({ todayScreen: v })),
-    h('div', { class: 'field' }, h('span', { text: 'Масштаб интерфейса' }),
+    checkOf(tr('Картинка темы на фоне главной и входа'), s.bgImage, (v) => saveLook({ bgImage: v })),
+    checkOf(tr('Частицы поверх картинки: снег, листья, пузыри, искры, дождь, огни'), s.particles, (v) => saveLook({ particles: v })),
+    h('div', { class: 'field' }, h('span', { text: tr('Затемнение картинки: ') + s.bgDim + '%' }), dim),
+    h('div', { class: 'field' }, h('span', { text: tr('Анимации') }),
+      segOf([['auto', tr('Как в Windows')], ['all', tr('Все')], ['soft', tr('Мягкие')], ['off', tr('Выключены')]], s.motion, (v) => saveLook({ motion: v }))),
+    checkOf(tr('Короткий праздник: подтверждённый отчёт, цель месяца, первый переход по ссылке'), s.celebrate, (v) => saveLook({ celebrate: v })),
+    checkOf(tr('Экран "Сегодня" при первом входе за день (открыть снова: кнопка "Сегодня" вверху)'), s.todayScreen, (v) => saveLook({ todayScreen: v })),
+    h('div', { class: 'field' }, h('span', { text: tr('Масштаб интерфейса') }),
       segOf([[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%']], s.zoom, (v) => saveLook({ zoom: v }))),
   );
 
   const snd = $('sound-settings');
   snd.innerHTML = '';
   snd.append(
-    checkOf('Включать музыку при запуске приложения', s.musicAuto, (v) => saveLook({ musicAuto: v })),
-    checkOf('Останавливать музыку, когда приложение свёрнуто', s.musicPauseMin, (v) => saveLook({ musicPauseMin: v })),
-    checkOf('Ставить музыку на паузу, пока во встроенном браузере играет видео или звук', s.musicPauseWeb, (v) => saveLook({ musicPauseWeb: v })),
-    checkOf('Тихие звуки интерфейса: новое сообщение, подтверждённый отчёт, напоминание', s.uiSounds, (v) => { saveLook({ uiSounds: v }); if (v) setTimeout(() => uiSound('ok'), 50); }),
-    h('p', { class: 'muted small', text: 'Источник музыки, свою папку, радио и фоновые звуки выбирают в плеере: нажмите на название трека в полосе заголовка.' }),
+    checkOf(tr('Включать музыку при запуске приложения'), s.musicAuto, (v) => saveLook({ musicAuto: v })),
+    checkOf(tr('Останавливать музыку, когда приложение свёрнуто'), s.musicPauseMin, (v) => saveLook({ musicPauseMin: v })),
+    checkOf(tr('Ставить музыку на паузу, пока во встроенном браузере играет видео или звук'), s.musicPauseWeb, (v) => saveLook({ musicPauseWeb: v })),
+    checkOf(tr('Тихие звуки интерфейса: новое сообщение, подтверждённый отчёт, напоминание'), s.uiSounds, (v) => { saveLook({ uiSounds: v }); if (v) setTimeout(() => uiSound('ok'), 50); }),
+    h('p', { class: 'muted small', text: tr('Источник музыки, свою папку, радио и фоновые звуки выбирают в плеере: нажмите на название трека в полосе заголовка.') }),
   );
 
   const wins = $('win-settings');
   wins.innerHTML = '';
-  const gpuLine = h('p', { class: 'muted small', text: 'Видеокарта: проверяю...' });
+  const gpuLine = h('p', { class: 'muted small', text: tr('Видеокарта: проверяю...') });
   wins.append(
-    h('div', { class: 'field' }, h('span', { text: 'Редакторы и запуск проектов открывать' }),
-      segOf([['window', 'Окном'], ['maximized', 'Развёрнутыми'], ['fullscreen', 'Во весь экран']], s.editorsMode, (v) => saveLook({ editorsMode: v }))),
-    h('p', { class: 'muted small', text: 'F11 в любом окне студии: во весь экран и обратно. Размер и положение главного окна запоминаются.' }),
-    checkOf('Ссылки из чата открывать во встроенном браузере (иначе в браузере Windows)', s.linksInBrowser, (v) => saveLook({ linksInBrowser: v })),
+    h('div', { class: 'field' }, h('span', { text: tr('Редакторы и запуск проектов открывать') }),
+      segOf([['window', tr('Окном')], ['maximized', tr('Развёрнутыми')], ['fullscreen', tr('Во весь экран')]], s.editorsMode, (v) => saveLook({ editorsMode: v }))),
+    h('p', { class: 'muted small', text: tr('F11 в любом окне студии: во весь экран и обратно. Размер и положение главного окна запоминаются.') }),
+    checkOf(tr('Ссылки из чата открывать во встроенном браузере (иначе в браузере Windows)'), s.linksInBrowser, (v) => saveLook({ linksInBrowser: v })),
     toolPermsBlock(s),
-    checkOf('Мощная видеокарта, если в компьютере их две (ноутбуки с NVIDIA или AMD)', s.gpuHigh, (v) => saveLook({ gpuHigh: v })),
-    checkOf('Аппаратное ускорение (выключать, только если окна мигают или рисуются с ошибками)', s.gpuAccel, (v) => saveLook({ gpuAccel: v })),
+    checkOf(tr('Мощная видеокарта, если в компьютере их две (ноутбуки с NVIDIA или AMD)'), s.gpuHigh, (v) => saveLook({ gpuHigh: v })),
+    checkOf(tr('Аппаратное ускорение (выключать, только если окна мигают или рисуются с ошибками)'), s.gpuAccel, (v) => saveLook({ gpuAccel: v })),
     gpuLine,
     s.restartNeeded ? h('div', { class: 'row gap-s' },
-      h('span', { class: 'small', text: 'Видеокарта поменяется после перезапуска.' }),
-      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Перезапустить', onclick: () => studio.app.relaunch() }),
+      h('span', { class: 'small', text: tr('Видеокарта поменяется после перезапуска.') }),
+      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Перезапустить'), onclick: () => studio.app.relaunch() }),
     ) : null,
   );
   try {
     LOOK.gpu = LOOK.gpu || (await call(studio.app.gpu()));
     gpuLine.textContent = LOOK.gpu.accelerated
-      ? 'Сейчас рисует: ' + (LOOK.gpu.name || 'видеокарта (название не определилось)')
-      : 'Сейчас рисует процессор: аппаратное ускорение выключено или недоступно.';
+      ? tr('Сейчас рисует: ') + (LOOK.gpu.name || tr('видеокарта (название не определилось)'))
+      : tr('Сейчас рисует процессор: аппаратное ускорение выключено или недоступно.');
   } catch {
     gpuLine.textContent = '';
   }
@@ -197,24 +197,24 @@ async function renderLookSettings(s) {
 
 // Камера и микрофон в инструментах: инструмент спрашивает сам, здесь видно и меняется, что решили.
 function toolPermsBlock(s) {
-  const box = h('div', { class: 'field' }, h('span', { text: 'Камера и микрофон в инструментах' }));
+  const box = h('div', { class: 'field' }, h('span', { text: tr('Камера и микрофон в инструментах') }));
   const names = {};
-  const known = { grafika: 'Графика', zvuk: 'Звук', montazh: 'Монтаж', pages: 'Страницы', fony: 'Фоны' };
+  const known = { grafika: tr('Графика'), zvuk: tr('Звук'), montazh: tr('Монтаж'), pages: tr('Страницы'), fony: tr('Фоны') };
   for (const t of (typeof T !== 'undefined' && Array.isArray(T.list) && T.list) || []) names[t.id] = t.name;
   for (const [id, n] of Object.entries(known)) names[id] = names[id] || n;
-  const word = { mic: 'микрофон', cam: 'камера' };
+  const word = { mic: tr('микрофон'), cam: tr('камера') };
   const rows = [];
   for (const [id, p] of Object.entries(s.toolPerms || {})) {
     for (const k of ['mic', 'cam']) {
       if (!p[k]) continue;
       rows.push(h('div', { class: 'row gap-s perm-row' },
         h('span', { text: (names[id] || id) + ': ' + word[k] }),
-        segOf(k === 'cam' ? [['allow', 'Разрешена'], ['deny', 'Запрещена']] : [['allow', 'Разрешён'], ['deny', 'Запрещён']], p[k], (v) => {
+        segOf(k === 'cam' ? [['allow', tr('Разрешена')], ['deny', tr('Запрещена')]] : [['allow', tr('Разрешён')], ['deny', tr('Запрещён')]], p[k], (v) => {
           const all = { ...s.toolPerms, [id]: { ...p, [k]: v } };
           s.toolPerms = all;
           saveLook({ toolPerms: all });
         }),
-        h('button', { class: 'btn btn-s', type: 'button', text: 'Спрашивать снова', onclick: async () => {
+        h('button', { class: 'btn btn-s', type: 'button', text: tr('Спрашивать снова'), onclick: async () => {
           const all = { ...s.toolPerms, [id]: { ...p } };
           delete all[id][k];
           if (!Object.keys(all[id]).length) delete all[id];
@@ -225,8 +225,8 @@ function toolPermsBlock(s) {
   }
   box.append(rows.length
     ? h('div', { class: 'col gap-s' }, ...rows)
-    : h('p', { class: 'muted small', text: 'Пока ни один инструмент не просил. Когда понадобится, например для записи в Звуке, инструмент спросит, и ответ можно запомнить.' }));
-  box.append(h('p', { class: 'muted small', text: 'Если разрешили, а звук или картинка не идут: в Windows откройте Параметры, Конфиденциальность, Микрофон (или Камера) и включите доступ для классических приложений.' }));
+    : h('p', { class: 'muted small', text: tr('Пока ни один инструмент не просил. Когда понадобится, например для записи в Звуке, инструмент спросит, и ответ можно запомнить.') }));
+  box.append(h('p', { class: 'muted small', text: tr('Если разрешили, а звук или картинка не идут: в Windows откройте Параметры, Конфиденциальность, Микрофон (или Камера) и включите доступ для классических приложений.') }));
   return box;
 }
 

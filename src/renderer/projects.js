@@ -33,22 +33,22 @@ const PG = {
 };
 
 Object.assign(ERRORS, {
-  bad_path: 'Имя файла: буквы, цифры, точка, дефис и _, папки через /. Без пробелов и без точки в начале.',
-  bad_ext: 'Можно только файлы html, css, js, json, md, txt, svg.',
-  exists: 'Файл с таким именем уже есть.',
-  not_text: 'Это не текстовый файл.',
-  too_big: 'Слишком большой: файл до 256 КБ, весь проект до 4 МБ.',
-  empty: 'Пусто.',
-  bad_input: 'Неверные данные.',
-  rate_limited: 'Слишком часто. Подождите немного.',
-  no_access: 'Нет доступа к этой комнате.',
+  bad_path: tr('Имя файла: буквы, цифры, точка, дефис и _, папки через /. Без пробелов и без точки в начале.'),
+  bad_ext: tr('Можно только файлы html, css, js, json, md, txt, svg.'),
+  exists: tr('Файл с таким именем уже есть.'),
+  not_text: tr('Это не текстовый файл.'),
+  too_big: tr('Слишком большой: файл до 256 КБ, весь проект до 4 МБ.'),
+  empty: tr('Пусто.'),
+  bad_input: tr('Неверные данные.'),
+  rate_limited: tr('Слишком часто. Подождите немного.'),
+  no_access: tr('Нет доступа к этой комнате.'),
 });
 
 const EXT_COLORS = { html: '#e9a23b', htm: '#e9a23b', css: '#4fa3ff', js: '#f0d54a', mjs: '#f0d54a', json: '#3fb68b', md: '#a371f7', txt: '#8b8e98', svg: '#ff7eb6' };
 const extOf = (p) => (p.match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
 const baseOf = (p) => p.split('/').pop();
 const approxTokens = (s) => Math.round([...s].length / 3) + 4;
-const fmtSize = (n) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ' : n >= 1024 ? Math.round(n / 1024) + ' КБ' : n + ' Б');
+const fmtSize = (n) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1).replace('.', ',') + tr(' МБ') : n >= 1024 ? Math.round(n / 1024) + tr(' КБ') : n + tr(' Б'));
 const runKey = () => (PJ.cur ? (PJ.cur.snap ? 's' : 'p') + PJ.cur.id : '');
 const isOwn = () => PJ.cur && !PJ.cur.snap;
 const fileById = (id) => (PJ.cur ? PJ.cur.fileList.find((f) => f.id === id) : null);
@@ -191,40 +191,40 @@ function renderProjectList() {
     const on = PJ.cur && !PJ.cur.snap && PJ.cur.id === p.id;
     box.append(h('button', { class: 'item' + (on ? ' is-on' : ''), onclick: () => selectProject(p.id).catch((e) => toast(errText(e.code))) },
       h('span', { class: 'item-name', text: p.title }),
-      p.kind === 'drafts' ? h('span', { class: 'tag', text: 'черновики' }) : p.net ? h('span', { class: 'tag', text: 'сеть' }) : null,
+      p.kind === 'drafts' ? h('span', { class: 'tag', text: tr('черновики') }) : p.net ? h('span', { class: 'tag', text: tr('сеть') }) : null,
       h('span', { class: 'muted small', text: String(p.files || 0) }),
     ));
   }
   if (PJ.cur && PJ.cur.snap) {
-    box.append(h('div', { class: 'side-group', text: 'Открыт снимок' }),
-      h('button', { class: 'item is-on' }, h('span', { class: 'item-name', text: PJ.cur.title }), h('span', { class: 'tag', text: 'снимок' })));
+    box.append(h('div', { class: 'side-group', text: tr('Открыт снимок') }),
+      h('button', { class: 'item is-on' }, h('span', { class: 'item-name', text: PJ.cur.title }), h('span', { class: 'tag', text: tr('снимок') })));
   }
 }
 
 function renderProjectHead() {
   const p = PJ.cur;
-  $('proj-title').textContent = p ? p.title : 'Проекты';
+  $('proj-title').textContent = p ? p.title : tr('Проекты');
   const sub = $('proj-sub');
   const tools = $('proj-tools');
   tools.innerHTML = '';
   if (!p) {
-    sub.textContent = 'Создайте проект слева.';
+    sub.textContent = tr('Создайте проект слева.');
     return;
   }
   const size = p.fileList.reduce((n, f) => n + textBytes(f.body), 0);
   if (p.snap) {
     const u = S.users.get(p.owner);
-    sub.textContent = 'Снимок от ' + (u ? u.name : 'участника') + ', ' + dayLabel(p.created) + ' ' + timeOf(p.created) + ' · ' + p.fileList.length + ' файлов · только чтение, запуск без сети';
+    sub.textContent = tr('Снимок от ') + (u ? u.name : tr('участника')) + ', ' + dayLabel(p.created) + ' ' + timeOf(p.created) + ' · ' + p.fileList.length + tr(' файлов · только чтение, запуск без сети');
   } else {
-    sub.textContent = p.fileList.length + ' файлов · ' + fmtSize(size) + (p.kind === 'drafts' ? ' · сюда попадает всё, что вы сохраняете из ответов ассистента' : '');
+    sub.textContent = p.fileList.length + tr(' файлов · ') + fmtSize(size) + (p.kind === 'drafts' ? tr(' · сюда попадает всё, что вы сохраняете из ответов ассистента') : '');
   }
   const running = PJ.running.has(runKey());
-  const runBtn = h('button', { class: 'btn btn-accent btn-s', type: 'button', text: running ? 'Перезапустить' : 'Запустить', title: 'Открыть проект как сайт в отдельном окне. F5 в окне: перезапуск, F12: инструменты разработчика', onclick: runCurrent });
+  const runBtn = h('button', { class: 'btn btn-accent btn-s', type: 'button', text: running ? tr('Перезапустить') : tr('Запустить'), title: tr('Открыть проект как сайт в отдельном окне. F5 в окне: перезапуск, F12: инструменты разработчика'), onclick: runCurrent });
   if (p.snap) {
     tools.append(
       runBtn,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Взять себе', title: 'Личная копия: можно править и дорабатывать', onclick: takeSnap }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Закрыть снимок', onclick: () => { PJ.cur = null; openProjects(); } }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Взять себе'), title: tr('Личная копия: можно править и дорабатывать'), onclick: takeSnap }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Закрыть снимок'), onclick: () => { PJ.cur = null; openProjects(); } }),
     );
     return;
   }
@@ -233,12 +233,12 @@ function renderProjectHead() {
   net.addEventListener('change', () => setNet(net));
   // append() печатает null как текст: пустые кнопки отсекаем.
   tools.append(...[
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Новый файл', onclick: () => newFile() }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Новый файл'), onclick: () => newFile() }),
     runBtn,
-    h('label', { class: 'check proj-net', title: 'Разрешить запущенному проекту ходить в интернет (CDN, внешние API). Сервер студии закрыт всегда.' }, net, 'Сеть'),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'В тему', title: 'Отправить снимок проекта в обсуждение', onclick: () => shareProject() }),
-    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s', type: 'button', text: 'Переименовать', onclick: renameProject }) : null,
-    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Удалить', onclick: deleteProject }) : null,
+    h('label', { class: 'check proj-net', title: tr('Разрешить запущенному проекту ходить в интернет (CDN, внешние API). Сервер студии закрыт всегда.') }, net, tr('Сеть')),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('В тему'), title: tr('Отправить снимок проекта в обсуждение'), onclick: () => shareProject() }),
+    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s', type: 'button', text: tr('Переименовать'), onclick: renameProject }) : null,
+    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Удалить'), onclick: deleteProject }) : null,
   ].filter(Boolean));
 }
 
@@ -249,31 +249,31 @@ function renderFilePanel() {
   const p = PJ.cur;
   box.innerHTML = '';
   if (!p) {
-    box.append(h('div', { class: 'proj-help muted small', text: 'Проект: личный набор текстовых файлов. Картинки и звук сюда не входят.' }));
+    box.append(h('div', { class: 'proj-help muted small', text: tr('Проект: личный набор текстовых файлов. Картинки и звук сюда не входят.') }));
     return;
   }
   const f = fileById(PJ.sel);
   if (!f) {
     box.append(h('div', { class: 'proj-help' },
-      h('div', { class: 'side-title', text: p.snap ? 'Снимок проекта' : 'Как работать' }),
+      h('div', { class: 'side-title', text: p.snap ? tr('Снимок проекта') : tr('Как работать') }),
       p.snap
-        ? h('p', { class: 'muted small', text: 'Нажмите на файл, чтобы прочитать. Чтобы править, возьмите копию себе: в ней можно включить сеть и менять что угодно.' })
+        ? h('p', { class: 'muted small', text: tr('Нажмите на файл, чтобы прочитать. Чтобы править, возьмите копию себе: в ней можно включить сеть и менять что угодно.') })
         : h('ul', { class: 'muted small' },
-          h('li', { text: 'Двойной щелчок по пустому месту: новый файл.' }),
-          h('li', { text: 'Перетаскивайте файлы, расставляйте как удобно.' }),
-          h('li', { text: 'Shift + перетащить с файла на файл: связь. Ещё раз: связь убирается.' }),
-          h('li', { text: 'Колесо мыши: масштаб, перетаскивание фона: сдвиг.' }),
-          h('li', { text: 'Связи и описания видите только вы. В модель уходит выбранный файл и его соседи по связям.' }),
-          h('li', { text: 'Запуск открывает проект в отдельном окне, с index.html.' }),
+          h('li', { text: tr('Двойной щелчок по пустому месту: новый файл.') }),
+          h('li', { text: tr('Перетаскивайте файлы, расставляйте как удобно.') }),
+          h('li', { text: tr('Shift + перетащить с файла на файл: связь. Ещё раз: связь убирается.') }),
+          h('li', { text: tr('Колесо мыши: масштаб, перетаскивание фона: сдвиг.') }),
+          h('li', { text: tr('Связи и описания видите только вы. В модель уходит выбранный файл и его соседи по связям.') }),
+          h('li', { text: tr('Запуск открывает проект в отдельном окне, с index.html.') }),
         ),
     ));
     return;
   }
   const own = isOwn();
   const body = PJ.draft && PJ.draft.id === f.id ? PJ.draft.body : f.body;
-  const path = h('input', { class: 'mono', value: f.path, maxlength: '120', spellcheck: 'false', title: 'Имя файла. Enter: переименовать' });
+  const path = h('input', { class: 'mono', value: f.path, maxlength: '120', spellcheck: 'false', title: tr('Имя файла. Enter: переименовать') });
   path.readOnly = !own;
-  const descr = h('input', { value: f.descr || '', maxlength: '300', placeholder: own ? 'Описание для себя, в модель не уходит' : '' });
+  const descr = h('input', { value: f.descr || '', maxlength: '300', placeholder: own ? tr('Описание для себя, в модель не уходит') : '' });
   descr.readOnly = !own;
   const ta = h('textarea', { class: 'proj-code', spellcheck: 'false', wrap: 'off' });
   ta.value = body;
@@ -281,7 +281,7 @@ function renderFilePanel() {
   const meta = h('div', { class: 'muted small' });
   const updateMeta = () => {
     const v = ta.value;
-    meta.textContent = fmtSize(textBytes(v)) + ' · около ' + fmtTokens(approxTokens(v)) + ' токенов' + (PJ.draft && PJ.draft.id === f.id ? ' · не сохранено' : '');
+    meta.textContent = fmtSize(textBytes(v)) + tr(' · около ') + fmtTokens(approxTokens(v)) + tr(' токенов') + (PJ.draft && PJ.draft.id === f.id ? tr(' · не сохранено') : '');
   };
   updateMeta();
   if (own) {
@@ -319,14 +319,14 @@ function renderFilePanel() {
   }
   const neigh = neighborsOf(p, f.id).map(fileById).filter(Boolean);
   const links = h('div', { class: 'proj-links' },
-    h('span', { class: 'muted small', text: neigh.length ? 'Связан с:' : 'Связей нет' }),
+    h('span', { class: 'muted small', text: neigh.length ? tr('Связан с:') : tr('Связей нет') }),
     ...neigh.map((n) => h('span', { class: 'chip' }, h('span', { text: n.path, title: n.descr || '' }),
-      own ? h('button', { class: 'chip-x', type: 'button', title: 'Убрать связь', text: 'x', onclick: () => toggleLink(f.id, n.id) }) : null)),
+      own ? h('button', { class: 'chip-x', type: 'button', title: tr('Убрать связь'), text: 'x', onclick: () => toggleLink(f.id, n.id) }) : null)),
   );
   if (own) {
     const others = p.fileList.filter((x) => x.id !== f.id && !neigh.includes(x));
     if (others.length) {
-      const sel = h('select', { class: 'proj-link-sel' }, h('option', { value: '', text: 'связать с...' }), ...others.map((x) => h('option', { value: String(x.id), text: x.path })));
+      const sel = h('select', { class: 'proj-link-sel' }, h('option', { value: '', text: tr('связать с...') }), ...others.map((x) => h('option', { value: String(x.id), text: x.path })));
       sel.addEventListener('change', () => sel.value && toggleLink(f.id, Number(sel.value)));
       links.append(sel);
     }
@@ -335,18 +335,18 @@ function renderFilePanel() {
     h('div', { class: 'proj-file-head' },
       h('span', { class: 'proj-ext', style: '--ext:' + (EXT_COLORS[extOf(f.path)] || '#8b8e98'), text: extOf(f.path) || 'txt' }),
       path,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Закрыть', onclick: () => selectFile(0) }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Закрыть'), onclick: () => selectFile(0) }),
     ),
     own || f.descr ? descr : null,
     links,
     ta,
     meta,
     h('div', { class: 'row gap-s proj-file-foot' },
-      own ? h('button', { class: 'btn btn-s', type: 'button', text: 'В чат', title: 'Приложить к сообщению ассистенту этот файл и его соседей по связям', onclick: () => sendToChat(f) }) : null,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Копировать', onclick: async () => { await call(studio.app.copy(ta.value)); toast('Скопировано'); } }),
-      own ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Удалить', onclick: () => deleteFile(f) }) : null,
+      own ? h('button', { class: 'btn btn-s', type: 'button', text: tr('В чат'), title: tr('Приложить к сообщению ассистенту этот файл и его соседей по связям'), onclick: () => sendToChat(f) }) : null,
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Копировать'), onclick: async () => { await call(studio.app.copy(ta.value)); toast(tr('Скопировано')); } }),
+      own ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Удалить'), onclick: () => deleteFile(f) }) : null,
       h('div', { class: 'grow' }),
-      own ? h('button', { class: 'btn btn-accent btn-s', type: 'button', text: 'Сохранить', title: 'Ctrl+S', onclick: saveFile }) : null,
+      own ? h('button', { class: 'btn btn-accent btn-s', type: 'button', text: tr('Сохранить'), title: 'Ctrl+S', onclick: saveFile }) : null,
     ),
   );
 }
@@ -379,11 +379,11 @@ async function flushDraft() {
 
 async function saveFile() {
   if (!PJ.draft) {
-    toast('Сохранено');
+    toast(tr('Сохранено'));
     return;
   }
   if (await flushDraft()) {
-    toast('Сохранено');
+    toast(tr('Сохранено'));
     renderFilePanel();
     renderProjectHead();
   }
@@ -403,7 +403,7 @@ async function renameFile(f, value) {
 }
 
 async function deleteFile(f) {
-  if (!(await modal({ title: 'Удалить файл?', body: f.path + ' удалится из проекта вместе со связями. Снимки, уже отправленные в темы, не изменятся.', ok: 'Удалить', danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить файл?'), body: f.path + tr(' удалится из проекта вместе со связями. Снимки, уже отправленные в темы, не изменятся.'), ok: tr('Удалить'), danger: true }))) return;
   try {
     await call(studio.projects.deleteFile(f.id));
     const p = PJ.cur;
@@ -424,11 +424,11 @@ async function newFile(x, y) {
   const hasIndex = PJ.cur.fileList.some((f) => f.path === 'index.html');
   name.value = hasIndex ? '' : 'index.html';
   const body = h('div', {},
-    h('label', { class: 'field' }, h('span', { text: 'Имя файла' }), name),
-    h('p', { class: 'muted small', text: 'Можно html, css, js, json, md, txt, svg. Папки через /, например css/style.css.' }),
+    h('label', { class: 'field' }, h('span', { text: tr('Имя файла') }), name),
+    h('p', { class: 'muted small', text: tr('Можно html, css, js, json, md, txt, svg. Папки через /, например css/style.css.') }),
   );
   setTimeout(() => name.select(), 30);
-  if (!(await modal({ title: 'Новый файл', body, ok: 'Создать' }))) return;
+  if (!(await modal({ title: tr('Новый файл'), body, ok: tr('Создать') }))) return;
   if (x === undefined) [x, y] = freeSpot();
   try {
     const f = await call(studio.projects.addFile(PJ.cur.id, { path: name.value, body: '', x, y }));
@@ -462,9 +462,9 @@ async function toggleLink(a, b) {
 // ---------- проект целиком ----------
 
 async function newProject() {
-  const title = h('input', { maxlength: '60', placeholder: 'Например: Лендинг мастерской' });
+  const title = h('input', { maxlength: '60', placeholder: tr('Например: Лендинг мастерской') });
   setTimeout(() => title.focus(), 30);
-  if (!(await modal({ title: 'Новый проект', body: h('label', { class: 'field' }, h('span', { text: 'Название' }), title), ok: 'Создать' }))) return;
+  if (!(await modal({ title: tr('Новый проект'), body: h('label', { class: 'field' }, h('span', { text: tr('Название') }), title), ok: tr('Создать') }))) return;
   try {
     const p = await call(studio.projects.create(title.value));
     PJ.list.splice(1, 0, p);
@@ -478,7 +478,7 @@ async function renameProject() {
   const title = h('input', { maxlength: '60' });
   title.value = PJ.cur.title;
   setTimeout(() => title.select(), 30);
-  if (!(await modal({ title: 'Название проекта', body: title, ok: 'Сохранить' }))) return;
+  if (!(await modal({ title: tr('Название проекта'), body: title, ok: tr('Сохранить') }))) return;
   try {
     const p = await call(studio.projects.update(PJ.cur.id, { title: title.value }));
     PJ.cur.title = p.title;
@@ -491,7 +491,7 @@ async function renameProject() {
 
 async function deleteProject() {
   const p = PJ.cur;
-  if (!(await modal({ title: 'Удалить проект?', body: '"' + p.title + '" и все его файлы удалятся. Снимки, уже отправленные в темы, останутся.', ok: 'Удалить', danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить проект?'), body: '"' + p.title + tr('" и все его файлы удалятся. Снимки, уже отправленные в темы, останутся.'), ok: tr('Удалить'), danger: true }))) return;
   try {
     await call(studio.projects.remove(p.id));
     PJ.list = PJ.list.filter((x) => x.id !== p.id);
@@ -510,7 +510,7 @@ async function setNet(cb) {
     PJ.cur.net = p.net;
     pjSyncListEntry(PJ.cur);
     renderProjectList();
-    toast(p.net ? 'Сеть для запуска включена. Применится при следующем запуске.' : 'Сеть для запуска выключена.');
+    toast(p.net ? tr('Сеть для запуска включена. Применится при следующем запуске.') : tr('Сеть для запуска выключена.'));
   } catch (err) {
     cb.checked = !cb.checked;
     toast(errText(err.code));
@@ -521,7 +521,7 @@ async function runCurrent() {
   const p = PJ.cur;
   if (!p) return;
   if (!p.fileList.length) {
-    toast('В проекте нет файлов.');
+    toast(tr('В проекте нет файлов.'));
     return;
   }
   if (!(await flushDraft())) return;
@@ -530,7 +530,7 @@ async function runCurrent() {
   try {
     const r = await call(p.snap ? studio.projects.runSnap(p.id) : studio.projects.run(p.id));
     PJ.running.add(key);
-    if (!r.start) toast('В проекте нет html-файла: добавьте index.html.');
+    if (!r.start) toast(tr('В проекте нет html-файла: добавьте index.html.'));
     renderProjectHead();
     renderConsole();
   } catch (err) {
@@ -542,7 +542,7 @@ async function takeSnap() {
   try {
     const p = await call(studio.projects.copySnap(PJ.cur.id));
     PJ.list.splice(1, 0, p);
-    toast('Копия "' + p.title + '" у вас в проектах');
+    toast(tr('Копия "') + p.title + tr('" у вас в проектах'));
     await selectProject(p.id);
   } catch (err) {
     toast(errText(err.code));
@@ -561,9 +561,9 @@ async function pickRoom() {
   }
   cards.sort((a, b) => (b.last || b.updated || 0) - (a.last || a.updated || 0));
   const sel = h('select', {},
-    ...cards.map((c) => h('option', { value: 'card:' + c.id, text: 'Тема: ' + c.title })),
-    h('option', { value: 'work', text: 'Рабочая зона' }),
-    h('option', { value: 'free', text: 'Свободные темы' }),
+    ...cards.map((c) => h('option', { value: 'card:' + c.id, text: tr('Тема: ') + c.title })),
+    h('option', { value: 'work', text: tr('Рабочая зона') }),
+    h('option', { value: 'free', text: tr('Свободные темы') }),
   );
   return sel;
 }
@@ -572,20 +572,20 @@ async function shareProject(room) {
   if (!(await flushDraft())) return;
   const p = PJ.cur;
   if (!p.fileList.length) {
-    toast('В проекте нет файлов.');
+    toast(tr('В проекте нет файлов.'));
     return;
   }
   const sel = room ? null : await pickRoom();
-  const text = h('input', { maxlength: '300', placeholder: 'Пара слов к снимку (можно пусто)' });
+  const text = h('input', { maxlength: '300', placeholder: tr('Пара слов к снимку (можно пусто)') });
   const body = h('div', {},
-    h('p', { class: 'muted small', text: 'В тему уйдёт снимок: проект как он есть сейчас. Ваши правки после этого в снимке не появятся. Другие смогут открыть его, запустить без сети и взять себе копию.' }),
-    sel ? h('label', { class: 'field' }, h('span', { text: 'Куда' }), sel) : null,
-    h('label', { class: 'field' }, h('span', { text: 'Сообщение' }), text),
+    h('p', { class: 'muted small', text: tr('В тему уйдёт снимок: проект как он есть сейчас. Ваши правки после этого в снимке не появятся. Другие смогут открыть его, запустить без сети и взять себе копию.') }),
+    sel ? h('label', { class: 'field' }, h('span', { text: tr('Куда') }), sel) : null,
+    h('label', { class: 'field' }, h('span', { text: tr('Сообщение') }), text),
   );
-  if (!(await modal({ title: 'Снимок "' + p.title + '"', body, ok: 'Отправить' }))) return;
+  if (!(await modal({ title: tr('Снимок "') + p.title + '"', body, ok: tr('Отправить') }))) return;
   try {
     await call(studio.projects.share(p.id, room || sel.value, text.value));
-    toast('Снимок отправлен');
+    toast(tr('Снимок отправлен'));
   } catch (err) {
     toast(errText(err.code));
   }
@@ -601,17 +601,17 @@ async function shareProjectTo(room) {
   }
   const own = PJ.list.filter((p) => (p.files || 0) > 0);
   if (!own.length) {
-    toast('Нет проектов с файлами. Создайте проект в разделе "Проекты".');
+    toast(tr('Нет проектов с файлами. Создайте проект в разделе "Проекты".'));
     return;
   }
   const sel = h('select', {}, ...own.map((p) => h('option', { value: String(p.id), text: p.title + ' (' + p.files + ')' })));
-  const text = h('input', { maxlength: '300', placeholder: 'Пара слов к снимку (можно пусто)' });
+  const text = h('input', { maxlength: '300', placeholder: tr('Пара слов к снимку (можно пусто)') });
   const body = h('div', {},
-    h('p', { class: 'muted small', text: 'Уйдёт снимок проекта как он есть сейчас. Остальные смогут открыть, запустить без сети и взять себе копию.' }),
-    h('label', { class: 'field' }, h('span', { text: 'Проект' }), sel),
-    h('label', { class: 'field' }, h('span', { text: 'Сообщение' }), text),
+    h('p', { class: 'muted small', text: tr('Уйдёт снимок проекта как он есть сейчас. Остальные смогут открыть, запустить без сети и взять себе копию.') }),
+    h('label', { class: 'field' }, h('span', { text: tr('Проект') }), sel),
+    h('label', { class: 'field' }, h('span', { text: tr('Сообщение') }), text),
   );
-  if (!(await modal({ title: 'Прикрепить проект', body, ok: 'Отправить' }))) return;
+  if (!(await modal({ title: tr('Прикрепить проект'), body, ok: tr('Отправить') }))) return;
   try {
     await call(studio.projects.share(Number(sel.value), room, text.value));
   } catch (err) {
@@ -622,10 +622,10 @@ async function shareProjectTo(room) {
 // Карточка снимка в сообщении (чат и обсуждения тем).
 function snapCard(s) {
   return h('div', { class: 'snap-card' },
-    h('span', { class: 'proj-ext', style: '--ext:var(--accent)', text: 'проект' }),
-    h('div', { class: 'grow' }, h('div', { class: 'snap-title', text: s.title }), h('div', { class: 'muted small', text: s.files + ' файлов, снимок' })),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Открыть', onclick: () => openProjectsView({ snap: s.id }) }),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Запустить', title: 'Без сети, в отдельном окне', onclick: async () => {
+    h('span', { class: 'proj-ext', style: '--ext:var(--accent)', text: tr('проект') }),
+    h('div', { class: 'grow' }, h('div', { class: 'snap-title', text: s.title }), h('div', { class: 'muted small', text: s.files + tr(' файлов, снимок') })),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Открыть'), onclick: () => openProjectsView({ snap: s.id }) }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Запустить'), title: tr('Без сети, в отдельном окне'), onclick: async () => {
       try {
         await call(studio.projects.runSnap(s.id));
         PJ.running.add('s' + s.id);
@@ -670,19 +670,19 @@ function renderConsole() {
   const logs = PJ.logs.get(runKey()) || [];
   const errors = logs.filter((l) => l.level === 'error').length;
   const btn = $('proj-console-btn');
-  btn.textContent = 'Консоль' + (logs.length ? ' (' + logs.length + (errors ? ', ошибок ' + errors : '') + ')' : '');
+  btn.textContent = tr('Консоль') + (logs.length ? ' (' + logs.length + (errors ? tr(', ошибок ') + errors : '') + ')' : '');
   btn.classList.toggle('is-over', errors > 0);
   btn.hidden = !PJ.cur;
   box.hidden = !PJ.consoleOpen || !PJ.cur;
   if (box.hidden) return;
   box.innerHTML = '';
   box.append(h('div', { class: 'proj-console-head' },
-    h('b', { text: 'Консоль запуска' }),
-    h('span', { class: 'muted small', text: logs.length ? '' : 'Пока пусто. Здесь будут console.log, ошибки и заблокированные запросы.' }),
+    h('b', { text: tr('Консоль запуска') }),
+    h('span', { class: 'muted small', text: logs.length ? '' : tr('Пока пусто. Здесь будут console.log, ошибки и заблокированные запросы.') }),
     h('div', { class: 'grow' }),
-    isOwn() && logs.length ? h('button', { class: 'btn btn-s', type: 'button', text: 'Ошибки в чат', title: 'Вставить ошибки в сообщение ассистенту', onclick: errorsToChat }) : null,
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Очистить', onclick: () => { PJ.logs.set(runKey(), []); renderConsole(); } }),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Скрыть', onclick: () => { PJ.consoleOpen = false; renderConsole(); } }),
+    isOwn() && logs.length ? h('button', { class: 'btn btn-s', type: 'button', text: tr('Ошибки в чат'), title: tr('Вставить ошибки в сообщение ассистенту'), onclick: errorsToChat }) : null,
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Очистить'), onclick: () => { PJ.logs.set(runKey(), []); renderConsole(); } }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Скрыть'), onclick: () => { PJ.consoleOpen = false; renderConsole(); } }),
   ));
   const list = h('div', { class: 'proj-console-log mono' });
   for (const l of logs) {
@@ -698,7 +698,7 @@ function errorsToChat() {
   const f = fileById(PJ.sel);
   const files = f ? [f, ...neighborsOf(PJ.cur, f.id).map(fileById).filter(Boolean)] : [];
   if (typeof aiAttachFiles === 'function' && files.length) aiAttachFiles(files.map((x) => ({ id: x.id, title: PJ.cur.title + '/' + x.path, body: x.body })));
-  if (typeof aiPrefill === 'function') aiPrefill('При запуске проекта "' + PJ.cur.title + '" в консоли:\n' + lines.join('\n') + '\n\nВ чём причина и как исправить?');
+  if (typeof aiPrefill === 'function') aiPrefill(tr('При запуске проекта "') + PJ.cur.title + tr('" в консоли:\n') + lines.join('\n') + tr('\n\nВ чём причина и как исправить?'));
   setView('assistant');
 }
 
@@ -834,7 +834,7 @@ function pgOnMove(e) {
   const f = id ? fileById(id) : null;
   if (f && (f.descr || f.body)) {
     tip.hidden = false;
-    tip.textContent = (f.descr ? f.descr + '\n' : '') + fmtSize(textBytes(f.body)) + ', около ' + fmtTokens(approxTokens(f.body)) + ' токенов';
+    tip.textContent = (f.descr ? f.descr + '\n' : '') + fmtSize(textBytes(f.body)) + tr(', около ') + fmtTokens(approxTokens(f.body)) + tr(' токенов');
     tip.style.left = Math.min(sx + 14, PG.w - 260) + 'px';
     tip.style.top = sy + 16 + 'px';
   } else tip.hidden = true;
@@ -915,7 +915,7 @@ function drawGraph() {
   const p = PJ.cur;
   const empty = $('proj-empty');
   empty.hidden = !!(p && p.fileList.length);
-  empty.textContent = !p ? 'Выберите или создайте проект слева.' : p.snap ? 'В снимке нет файлов.' : 'Пусто. Двойной щелчок по полю или "Новый файл" сверху.';
+  empty.textContent = !p ? tr('Выберите или создайте проект слева.') : p.snap ? tr('В снимке нет файлов.') : tr('Пусто. Двойной щелчок по полю или "Новый файл" сверху.');
   if (!p) return;
   const z = PG.view.z;
   const accent = cssVar('--accent') || '#e9a23b';

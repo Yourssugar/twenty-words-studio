@@ -18,13 +18,13 @@ const TEAM_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0c
 const TEAM_OTHER = '#7d808a';
 
 const KINDS = [
-  ['long', 'Длинные'],
-  ['short', 'Шортс'],
-  ['post', 'Посты'],
-  ['refs', 'Переходы'],
-  ['bugs', 'Баги'],
-  ['vuln', 'Уязвимости'],
-  ['idea', 'Идеи'],
+  ['long', tr('Длинные')],
+  ['short', tr('Шортс')],
+  ['post', tr('Посты')],
+  ['refs', tr('Переходы')],
+  ['bugs', tr('Баги')],
+  ['vuln', tr('Уязвимости')],
+  ['idea', tr('Идеи')],
 ];
 
 async function loadTeam() {
@@ -81,7 +81,7 @@ function renderTeam(box) {
   const d = TM.data;
   const series = teamSeries();
   if (!series.length) {
-    box.append(h('div', { class: 'card muted', text: 'В команде пока нет участников. Основатели в баллах не участвуют.' }));
+    box.append(h('div', { class: 'card muted', text: tr('В команде пока нет участников. Основатели в баллах не участвуют.') }));
     return;
   }
   const months = d.months.map((m) => m.month);
@@ -89,11 +89,11 @@ function renderTeam(box) {
   const go = (i) => { TM.month = months[i]; renderContrib(); };
 
   box.append(h('div', { class: 'team-bar' },
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Назад', disabled: idx <= 0, onclick: () => go(idx - 1) }),
-    h('div', { class: 'team-month', text: monthTitle(TM.month + '-01') + (TM.month === d.current ? ', идёт сейчас' : '') }),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Вперёд', disabled: idx < 0 || idx >= months.length - 1, onclick: () => go(idx + 1) }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Назад'), disabled: idx <= 0, onclick: () => go(idx - 1) }),
+    h('div', { class: 'team-month', text: monthTitle(TM.month + '-01') + (TM.month === d.current ? tr(', идёт сейчас') : '') }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Вперёд'), disabled: idx < 0 || idx >= months.length - 1, onclick: () => go(idx + 1) }),
     h('div', { class: 'grow' }),
-    h('button', { class: 'btn btn-s', type: 'button', text: 'Обновить', onclick: async () => {
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Обновить'), onclick: async () => {
       try {
         await loadTeam();
         renderContrib();
@@ -108,29 +108,29 @@ function renderTeam(box) {
   const legend = teamLegend(series);
   const daily = h('div', { class: 'chart' });
   box.append(h('div', { class: 'card' },
-    h('div', { class: 'row between wrap gap-s' }, h('h2', { text: 'Баллы по дням' }), legend),
+    h('div', { class: 'row between wrap gap-s' }, h('h2', { text: tr('Баллы по дням') }), legend),
     daily,
-    h('p', { class: 'muted small', text: 'Баллы из отчёта стоят на дне выхода публикации или на последнем дне периода аналитики и появляются, когда основатель подтвердит отчёт. Переходы по ссылкам считаются сами.' + (d.waiting ? ' У вас на проверке: ' + d.waiting + '.' : '') }),
+    h('p', { class: 'muted small', text: tr('Баллы из отчёта стоят на дне выхода публикации или на последнем дне периода аналитики и появляются, когда основатель подтвердит отчёт. Переходы по ссылкам считаются сами.') + (d.waiting ? tr(' У вас на проверке: ') + d.waiting + '.' : '') }),
   ));
 
   box.append(teamShares(series));
 
   const monthly = h('div', { class: 'chart' });
   box.append(h('div', { class: 'card' },
-    h('div', { class: 'row between wrap gap-s' }, h('h2', { text: 'Баллы по месяцам' }), teamLegend(series)),
+    h('div', { class: 'row between wrap gap-s' }, h('h2', { text: tr('Баллы по месяцам') }), teamLegend(series)),
     monthly,
-    h('p', { class: 'muted small', text: 'Нажмите на месяц, чтобы открыть его.' }),
+    h('p', { class: 'muted small', text: tr('Нажмите на месяц, чтобы открыть его.') }),
   ));
 
   const budget = h('div', { class: 'chart' });
   box.append(h('div', { class: 'card' },
-    h('h2', { text: 'Остаток бюджета студии' }),
+    h('h2', { text: tr('Остаток бюджета студии') }),
     budget,
-    h('p', { class: 'muted small', text: 'Каждый месяц в бюджет откладывается ' + usd(d.months.length ? d.months[d.months.length - 1].budgetAdd : 80) + '. Из него идут все выплаты команде. Остаток переходит на следующий месяц.' }),
+    h('p', { class: 'muted small', text: tr('Каждый месяц в бюджет откладывается ') + usd(d.months.length ? d.months[d.months.length - 1].budgetAdd : 80) + tr('. Из него идут все выплаты команде. Остаток переходит на следующий месяц.') }),
   ));
 
   if (d.mine) box.append(teamMoney());
-  else box.append(h('div', { class: 'card muted small', text: 'Основатели в баллах и выплатах не участвуют. Деньги участников во вкладке "Учёт".' }));
+  else box.append(h('div', { class: 'card muted small', text: tr('Основатели в баллах и выплатах не участвуют. Деньги участников во вкладке "Учёт".') }));
 
   // Ширину графика узнаём, когда блок уже на странице.
   requestAnimationFrame(() => drawTeamCharts(daily, monthly, budget, series));
@@ -152,7 +152,7 @@ function drawTeamCharts(daily, monthly, budget, series) {
     label: (day, i) => (i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : ''),
     series,
     value: (day, s) => byDay.get(day + ':' + s.id) || 0,
-    tipTitle: (day) => dayShort(day) + (day === d.today ? ', сегодня' : ''),
+    tipTitle: (day) => dayShort(day) + (day === d.today ? tr(', сегодня') : ''),
     mark: (day) => day === d.today,
     height: 200,
   });
@@ -183,10 +183,10 @@ function drawTeamCharts(daily, monthly, budget, series) {
       const x = d.months.find((y) => y.month === m);
       return [
         [monthTitle(m + '-01'), ''],
-        ['На начало', usd(x.budgetStart)],
-        ['Отложено', '+' + usd(x.budgetAdd)],
-        ['Выплачено', usd(x.spent)],
-        ['Остаток', usd(x.budgetEnd)],
+        [tr('На начало'), usd(x.budgetStart)],
+        [tr('Отложено'), '+' + usd(x.budgetAdd)],
+        [tr('Выплачено'), usd(x.spent)],
+        [tr('Остаток'), usd(x.budgetEnd)],
       ];
     },
     format: usd,
@@ -213,13 +213,13 @@ function teamTiles(series) {
   const prevTotal = sum(prev);
   const info = d.months.find((m) => m.month === TM.month);
   const tile = (label, value, sub) => h('div', { class: 'tile' }, h('div', { class: 'tile-label', text: label }), h('div', { class: 'tile-value', text: value }), sub ? h('div', { class: 'tile-sub', text: sub }) : null);
-  const tiles = [tile('Баллы команды', pts(total), 'в прошлом месяце ' + pts(prevTotal))];
+  const tiles = [tile(tr('Баллы команды'), pts(total), tr('в прошлом месяце ') + pts(prevTotal))];
   if (d.mine) {
     const mine = cur.get(S.me.id) || 0;
-    tiles.push(tile('Мои баллы', pts(mine), total ? 'доля ' + pct(mine / total) : 'долей пока нет'));
+    tiles.push(tile(tr('Мои баллы'), pts(mine), total ? tr('доля ') + pct(mine / total) : tr('долей пока нет')));
   }
-  if (info) tiles.push(tile('Бюджет студии', usd(info.budgetEnd), info.month === d.current ? 'остаток на сегодня' : 'остаток на конец месяца'));
-  tiles.push(tile('Выход в плюс', d.plus ? monthTitle(d.plus + '-01') : 'ещё нет', d.plus ? 'с него ставки x3 и пул 15%' : 'бонусы пока считаются как прогноз'));
+  if (info) tiles.push(tile(tr('Бюджет студии'), usd(info.budgetEnd), info.month === d.current ? tr('остаток на сегодня') : tr('остаток на конец месяца')));
+  tiles.push(tile(tr('Выход в плюс'), d.plus ? monthTitle(d.plus + '-01') : tr('ещё нет'), d.plus ? tr('с него ставки x3 и пул 15%') : tr('бонусы пока считаются как прогноз')));
   return h('div', { class: 'tiles' }, ...tiles);
 }
 
@@ -227,7 +227,7 @@ function teamTiles(series) {
 function teamLegend(series) {
   return h('div', { class: 'legend' }, ...series.map((s) => h('span', { class: 'legend-item' },
     swatch(s.color),
-    h('span', { text: s.name + (s.me ? ' (вы)' : '') }),
+    h('span', { text: s.name + (s.me ? tr(' (вы)') : '') }),
   )));
 }
 
@@ -267,17 +267,17 @@ function teamShares(series) {
     return (v > 0 ? '+' : '') + pts(v);
   };
   const body = rows.map((s) => h('tr', { class: s.me ? 'is-me' : '' },
-    h('td', {}, h('span', { class: 'row gap-s' }, swatch(s.color), h('span', { text: s.name + (s.me ? ' (вы)' : '') + (s.leftOn ? ', ушёл ' + dayShort(s.leftOn) : '') }))),
+    h('td', {}, h('span', { class: 'row gap-s' }, swatch(s.color), h('span', { text: s.name + (s.me ? tr(' (вы)') : '') + (s.leftOn ? tr(', ушёл ') + dayShort(s.leftOn) : '') }))),
     h('td', { class: 'strong', text: pts(cur.get(s.id) || 0) }),
     h('td', {}, bar(s)),
     h('td', { class: 'muted', text: delta(s) }),
     ...usedKinds.map(([k]) => h('td', { text: kinds.has(s.id) && kinds.get(s.id).get(k) ? pts(kinds.get(s.id).get(k)) : '' })),
   ));
   return h('div', { class: 'card' },
-    h('h2', { text: 'Доли за месяц' }),
-    total ? table(['Участник', 'Баллы', 'Доля', 'К прошлому', ...usedKinds.map(([, t]) => t)], body, 'team-table')
-      : h('p', { class: 'muted', text: 'В этом месяце баллов пока нет.' }),
-    h('p', { class: 'muted small', text: 'Доля считается от баллов всей команды за месяц. По долям делится бонусный пул после выхода в плюс, а по долям до него считается ретро-бонус.' }),
+    h('h2', { text: tr('Доли за месяц') }),
+    total ? table([tr('Участник'), tr('Баллы'), tr('Доля'), tr('К прошлому'), ...usedKinds.map(([, t]) => t)], body, 'team-table')
+      : h('p', { class: 'muted', text: tr('В этом месяце баллов пока нет.') }),
+    h('p', { class: 'muted small', text: tr('Доля считается от баллов всей команды за месяц. По долям делится бонусный пул после выхода в плюс, а по долям до него считается ретро-бонус.') }),
   );
 }
 
@@ -290,25 +290,25 @@ function teamMoney() {
     return h('tr', { class: r.month === TM.month ? 'is-me' : '' },
       h('td', { text: monthTitle(r.month + '-01') }),
       h('td', { text: pts(r.points) }),
-      h('td', { class: r.testOnly ? 'muted' : '', text: r.testOnly ? (r.month < payMonth ? 'до оплаты' : 'тестовый') : usd(r.earned) }),
+      h('td', { class: r.testOnly ? 'muted' : '', text: r.testOnly ? (r.month < payMonth ? tr('до оплаты') : tr('тестовый')) : usd(r.earned) }),
       h('td', { text: r.pool ? usd(r.pool) : '' }),
       h('td', { text: r.other ? usd(r.other) : '' }),
       h('td', { text: r.offset ? usd(r.offset) : '' }),
       h('td', { class: 'strong', text: usd(r.due) }),
       h('td', { text: r.paid ? usd(r.paid) : '' }),
-      h('td', { class: r.unpaid > 0 ? 'contrib-bad' : 'muted', text: r.unpaid > 0 ? usd(r.unpaid) + (r.closed ? ', в долге' : '') : '' }),
+      h('td', { class: r.unpaid > 0 ? 'contrib-bad' : 'muted', text: r.unpaid > 0 ? usd(r.unpaid) + (r.closed ? tr(', в долге') : '') : '' }),
     );
   });
   const facts = [];
   if (b) {
-    if (b.advance > 0) facts.push(['Аванс, ещё не зачтённый', usd(b.advance)]);
-    if (!b.left) facts.push([d.forecast ? 'Ретро-бонус, прогноз' : 'Ретро-бонус', usd(b.retro) + (b.retroPaid ? ', выплачено ' + usd(b.retroPaid) : '') + (d.forecast ? ' (если бы плюс был сейчас, множитель x' + pts(b.k) + ')' : ', множитель x' + pts(b.k))]);
-    if (b.debtRecorded > 0) facts.push(['Долг', 'записано ' + usd(b.debtRecorded) + ', к выплате ' + usd(b.debtTarget) + ', выплачено ' + usd(b.debtPaid) + ', осталось ' + usd(b.debtLeft)]);
+    if (b.advance > 0) facts.push([tr('Аванс, ещё не зачтённый'), usd(b.advance)]);
+    if (!b.left) facts.push([d.forecast ? tr('Ретро-бонус, прогноз') : tr('Ретро-бонус'), usd(b.retro) + (b.retroPaid ? tr(', выплачено ') + usd(b.retroPaid) : '') + (d.forecast ? tr(' (если бы плюс был сейчас, множитель x') + pts(b.k) + ')' : tr(', множитель x') + pts(b.k))]);
+    if (b.debtRecorded > 0) facts.push([tr('Долг'), tr('записано ') + usd(b.debtRecorded) + tr(', к выплате ') + usd(b.debtTarget) + tr(', выплачено ') + usd(b.debtPaid) + tr(', осталось ') + usd(b.debtLeft)]);
   }
   return h('div', { class: 'card' },
-    h('h2', { text: 'Мои деньги' }),
-    h('p', { class: 'muted small', text: 'Эту таблицу видите только вы и основатели.' + (d.mine.payFrom && d.mine.payFrom > d.today ? ' Деньги за работу начисляются с ' + new Date(d.mine.payFrom + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) + ', до этого копятся баллы.' : '') }),
-    rows.length ? table(['Месяц', 'Баллы', 'Заработано', 'Пул', 'Доплаты', 'Аванс', 'К выплате', 'Выплачено', 'Не выплачено'], body) : h('p', { class: 'muted', text: 'Начислений пока нет.' }),
+    h('h2', { text: tr('Мои деньги') }),
+    h('p', { class: 'muted small', text: tr('Эту таблицу видите только вы и основатели.') + (d.mine.payFrom && d.mine.payFrom > d.today ? tr(' Деньги за работу начисляются с ') + new Date(d.mine.payFrom + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) + tr(', до этого копятся баллы.') : '') }),
+    rows.length ? table([tr('Месяц'), tr('Баллы'), tr('Заработано'), tr('Пул'), tr('Доплаты'), tr('Аванс'), tr('К выплате'), tr('Выплачено'), tr('Не выплачено')], body) : h('p', { class: 'muted', text: tr('Начислений пока нет.') }),
     facts.length ? h('div', { class: 'team-facts' }, ...facts.map(([k, v]) => h('div', {}, h('span', { class: 'muted', text: k + ': ' }), h('span', { text: v })))) : null,
   );
 }
@@ -418,8 +418,8 @@ function stackedBars(wrap, o) {
       const r = wrap.getBoundingClientRect();
       const rows = [[o.tipTitle(c), '']];
       for (const [s, v] of parts.slice().reverse()) rows.push([s.name, pts(v), s.color]);
-      if (parts.length > 1) rows.push(['Всего', pts(totals[i])]);
-      if (!parts.length) rows.push(['Баллов нет', ' ']);
+      if (parts.length > 1) rows.push([tr('Всего'), pts(totals[i])]);
+      if (!parts.length) rows.push([tr('Баллов нет'), ' ']);
       tip.show(rows, ev.clientX - r.left, ev.clientY - r.top);
     });
     hit.addEventListener('mouseleave', () => tip.hide());
@@ -432,7 +432,7 @@ function stackedBars(wrap, o) {
 function lineChart(wrap, o) {
   wrap.innerHTML = '';
   if (!o.cats.length) {
-    wrap.append(h('p', { class: 'muted', text: 'Данных пока нет.' }));
+    wrap.append(h('p', { class: 'muted', text: tr('Данных пока нет.') }));
     return;
   }
   const W = Math.max(320, wrap.clientWidth);

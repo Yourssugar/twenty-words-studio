@@ -97,7 +97,7 @@ function kbSnippet(body, word) {
 function yunaPanel() {
   if (YK.el) return YK.el;
   const back = h('div', { class: 'yuna-back', onclick: () => closeYuna() });
-  const panel = h('aside', { class: 'yuna-panel', id: 'yuna-panel', role: 'dialog', 'aria-label': 'Юна: подсказки и обучение' });
+  const panel = h('aside', { class: 'yuna-panel', id: 'yuna-panel', role: 'dialog', 'aria-label': tr('Юна: подсказки и обучение') });
   YK.back = back;
   YK.el = panel;
   document.body.append(back, panel);
@@ -150,9 +150,9 @@ document.addEventListener('keydown', (e) => {
 function yunaEntry() {
   const q = questState();
   const dot = q && !q.finished && !q.on && CR.mem && CR.mem.me && CR.mem.me.name;
-  return h('button', { class: 'feed-yuna js-yuna' + (dot ? ' has-dot' : ''), type: 'button', title: 'Юна: подсказки по студии и обучение (F1)', onclick: () => toggleYuna() },
+  return h('button', { class: 'feed-yuna js-yuna' + (dot ? ' has-dot' : ''), type: 'button', title: tr('Юна: подсказки по студии и обучение (F1)'), onclick: () => toggleYuna() },
     h('img', { src: yunaPic('smile'), alt: '', draggable: 'false' }),
-    h('span', { text: 'Юна' }));
+    h('span', { text: tr('Юна') }));
 }
 
 function renderYuna() {
@@ -161,12 +161,12 @@ function renderYuna() {
   const mood = YK.tab === 'quest' ? 'proud' : YK.q ? 'thinking' : 'smile';
   p.append(h('header', { class: 'yp-head' },
     h('div', { class: 'yp-pic' }, h('img', { src: yunaPic(mood), alt: '', draggable: 'false' })),
-    h('div', { class: 'yp-name' }, h('b', { text: 'Юна' }), h('span', { class: 'muted small', text: YK.tab === 'quest' ? 'обучение' : 'подсказки по студии' })),
-    segOf([['kb', 'Подсказки'], ['quest', 'Обучение']], YK.tab, (v) => {
+    h('div', { class: 'yp-name' }, h('b', { text: tr('Юна') }), h('span', { class: 'muted small', text: YK.tab === 'quest' ? tr('обучение') : tr('подсказки по студии') })),
+    segOf([['kb', tr('Подсказки')], ['quest', tr('Обучение')]], YK.tab, (v) => {
       YK.tab = v;
       renderYuna();
     }),
-    h('button', { class: 'yp-x', type: 'button', title: 'Закрыть (Esc)', text: 'x', onclick: () => closeYuna() }),
+    h('button', { class: 'yp-x', type: 'button', title: tr('Закрыть (Esc)'), text: 'x', onclick: () => closeYuna() }),
   ));
   p.append(YK.tab === 'quest' ? questPane() : kbPane());
 }
@@ -175,7 +175,7 @@ function kbPane() {
   const all = kbArticles();
   const secs = kbSections(all);
   if (!secs.some((s) => s.id === YK.sec)) YK.sec = secs.length ? secs[0].id : 'start';
-  const search = h('input', { class: 'yp-search', type: 'search', placeholder: 'Поиск: отчёт, пароль, тема...', value: YK.q, spellcheck: 'false' });
+  const search = h('input', { class: 'yp-search', type: 'search', placeholder: tr('Поиск: отчёт, пароль, тема...'), value: YK.q, spellcheck: 'false' });
   search.addEventListener('input', () => {
     YK.q = search.value;
     YK.art = null;
@@ -192,7 +192,7 @@ function kbPane() {
       renderYuna();
     } }, h('span', { text: s.title }), h('i', { text: String(n) })));
   }
-  if (kbFounder()) side.append(h('button', { class: 'btn btn-s yp-add', type: 'button', text: '+ Статья', onclick: () => kbEdit(null) }));
+  if (kbFounder()) side.append(h('button', { class: 'btn btn-s yp-add', type: 'button', text: tr('+ Статья'), onclick: () => kbEdit(null) }));
   const main = h('div', { class: 'yp-main' });
   const drawMain = () => {
     main.innerHTML = '';
@@ -204,15 +204,15 @@ function kbPane() {
     }
     if (YK.q.trim()) {
       const res = kbSearch(all, YK.q);
-      main.append(h('div', { class: 'yp-title', text: res.length ? 'Нашлось: ' + res.length : 'Ничего не нашлось' }));
-      if (!res.length) main.append(h('p', { class: 'muted small', text: 'Попробуйте другое слово или короче: "отчёт" вместо "как сдать отчёт за неделю". Если ответа нет нигде, спросите основателей в чате.' }));
+      main.append(h('div', { class: 'yp-title', text: res.length ? tr('Нашлось: ') + res.length : tr('Ничего не нашлось') }));
+      if (!res.length) main.append(h('p', { class: 'muted small', text: tr('Попробуйте другое слово или короче: "отчёт" вместо "как сдать отчёт за неделю". Если ответа нет нигде, спросите основателей в чате.') }));
       for (const r of res) main.append(kbItem(r.a, r.word, secs));
       return;
     }
     const sec = secs.find((s) => s.id === YK.sec);
     main.append(h('div', { class: 'yp-title', text: sec ? sec.title : '' }));
     for (const a of all.filter((x) => x.section === YK.sec)) main.append(kbItem(a, null, null));
-    if (!YK.loaded) main.append(h('p', { class: 'muted small', text: 'Статьи студии загружаются...' }));
+    if (!YK.loaded) main.append(h('p', { class: 'muted small', text: tr('Статьи студии загружаются...') }));
   };
   drawMain();
   return h('div', { class: 'yp-kb' }, side, main);
@@ -225,7 +225,7 @@ function kbItem(a, word, secs) {
     renderYuna();
     questHit('kb:read');
   } },
-    h('div', { class: 'yp-item-t' }, h('b', { text: a.title }), a.studio ? h('span', { class: 'yp-tag', text: 'студия' }) : null, sec ? h('span', { class: 'muted small', text: sec.title }) : null),
+    h('div', { class: 'yp-item-t' }, h('b', { text: a.title }), a.studio ? h('span', { class: 'yp-tag', text: tr('студия') }) : null, sec ? h('span', { class: 'muted small', text: sec.title }) : null),
     h('div', { class: 'yp-item-s muted small', text: kbSnippet(a.body, word) }));
 }
 
@@ -235,22 +235,22 @@ function kbArticle(a, secs) {
   if (sec) meta.push(sec.title);
   if (a.studio) {
     const u = S.users.get(a.by);
-    meta.push('статья студии' + (u ? ', ' + u.name : '') + (a.at ? ', ' + fmtDate(a.at) : ''));
+    meta.push(tr('статья студии') + (u ? ', ' + u.name : '') + (a.at ? ', ' + fmtDate(a.at) : ''));
   }
   const acts = h('div', { class: 'row gap-s wrap yp-acts' });
   if (a.view && a.view !== S.view) {
-    acts.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Открыть: ' + (CORE_VIEWS[a.view] || { profile: 'Профиль', admin: 'Админ' }[a.view] || a.view), onclick: () => {
+    acts.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть: ') + (CORE_VIEWS[a.view] || { profile: tr('Профиль'), admin: tr('Админ') }[a.view] || a.view), onclick: () => {
       closeYuna();
       setView(a.view);
     } }));
   }
   if (a.studio && kbFounder()) {
     acts.append(
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Изменить', onclick: () => kbEdit(a) }),
-      h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: 'Удалить', onclick: () => kbDelete(a) }));
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Изменить'), onclick: () => kbEdit(a) }),
+      h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Удалить'), onclick: () => kbDelete(a) }));
   }
   return h('article', { class: 'yp-art' },
-    h('button', { class: 'b-link small', type: 'button', text: 'Назад к списку', onclick: () => {
+    h('button', { class: 'b-link small', type: 'button', text: tr('Назад к списку'), onclick: () => {
       YK.art = null;
       renderYuna();
     } }),
@@ -261,23 +261,23 @@ function kbArticle(a, secs) {
 }
 
 async function kbEdit(a) {
-  const names = [...new Set([...KB_SECTIONS.filter(([id]) => id !== 'admin').map(([, t]) => t), 'Процессы', ...YK.studio.map((x) => x.section)])];
+  const names = [...new Set([...KB_SECTIONS.filter(([id]) => id !== 'admin').map(([, t]) => t), tr('Процессы'), ...YK.studio.map((x) => x.section)])];
   const list = h('datalist', { id: 'kb-secs' }, ...names.map((n) => h('option', { value: n })));
-  const sec = h('input', { maxlength: '40', list: 'kb-secs', placeholder: 'Например: Процессы', value: a ? a.secName : YK.sec.startsWith('x:') ? YK.sec.slice(2) : (KB_SECTIONS.find(([id]) => id === YK.sec) || [0, 'Процессы'])[1] });
+  const sec = h('input', { maxlength: '40', list: 'kb-secs', placeholder: tr('Например: Процессы'), value: a ? a.secName : YK.sec.startsWith('x:') ? YK.sec.slice(2) : (KB_SECTIONS.find(([id]) => id === YK.sec) || [0, tr('Процессы')])[1] });
   const title = h('input', { maxlength: '120', value: a ? a.title : '' });
   const body = h('textarea', { class: 'kb-body', rows: '11', maxlength: '20000' });
   body.value = a ? a.body : '';
   const form = h('div', { class: 'stack-s' }, list,
-    h('label', { class: 'field' }, h('span', { text: 'Раздел (из списка или свой)' }), sec),
-    h('label', { class: 'field' }, h('span', { text: 'Заголовок' }), title),
-    h('label', { class: 'field' }, h('span', { text: 'Текст' }), body),
-    h('p', { class: 'muted small', text: 'Пустая строка между абзацами. "## " в начале строки: подзаголовок, "- ": пункт списка. Статью увидят все участники.' }));
+    h('label', { class: 'field' }, h('span', { text: tr('Раздел (из списка или свой)') }), sec),
+    h('label', { class: 'field' }, h('span', { text: tr('Заголовок') }), title),
+    h('label', { class: 'field' }, h('span', { text: tr('Текст') }), body),
+    h('p', { class: 'muted small', text: tr('Пустая строка между абзацами. "## " в начале строки: подзаголовок, "- ": пункт списка. Статью увидят все участники.') }));
   setTimeout(() => (a ? body : title).focus(), 50);
   for (;;) {
-    if (!(await modal({ title: a ? 'Статья студии' : 'Новая статья студии', body: form, ok: 'Сохранить', wide: true }))) return;
+    if (!(await modal({ title: a ? tr('Статья студии') : tr('Новая статья студии'), body: form, ok: tr('Сохранить'), wide: true }))) return;
     const data = { section: sec.value.trim(), title: title.value.trim(), body: body.value.trim() };
     if (!data.title || !data.body) {
-      toast('Нужны заголовок и текст.');
+      toast(tr('Нужны заголовок и текст.'));
       continue;
     }
     try {
@@ -287,17 +287,17 @@ async function kbEdit(a) {
       YK.sec = kbSecOf(saved.section);
       YK.art = 's:' + saved.id;
       renderYuna();
-      toast('Статья сохранена. Её видят все.');
+      toast(tr('Статья сохранена. Её видят все.'));
       return;
     } catch (err) {
-      toast(err.code === 'kb_full' ? 'Статей уже 300, это предел. Объедините или удалите старые.' : errText(err.code));
+      toast(err.code === 'kb_full' ? tr('Статей уже 300, это предел. Объедините или удалите старые.') : errText(err.code));
       return;
     }
   }
 }
 
 async function kbDelete(a) {
-  if (!(await modal({ title: 'Удалить статью?', body: '"' + a.title + '" пропадёт у всех.', ok: 'Удалить', danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить статью?'), body: '"' + a.title + tr('" пропадёт у всех.'), ok: tr('Удалить'), danger: true }))) return;
   try {
     await call(studio.kb.remove(a.sid));
     YK.art = null;
@@ -310,51 +310,51 @@ async function kbDelete(a) {
 
 // ---------- обучение ----------
 
-const QUEST_CHAPTERS = ['Осмотреться', 'Знакомство', 'За работу', 'Хозяйство'];
+const QUEST_CHAPTERS = [tr('Осмотреться'), tr('Знакомство'), tr('За работу'), tr('Хозяйство')];
 
 const QUESTS = [
-  { id: 'branch', ch: 0, title: 'Загляните в ветку', ev: 'home:branch', view: 'home',
-    text: 'Граф на главной не для красоты. Наведите курсор на любую ветку и щёлкните: внутри карточки с идеями и обсуждениями.' },
-  { id: 'focus', ch: 0, title: 'Посмотрите на фокус', ev: 'focus:panel', view: 'home', target: () => document.querySelector('#feed .js-focus'),
-    text: 'Нажмите "Фокус" рядом с лентой. Включать не обязательно, просто гляньте, какие бывают таймеры.' },
-  { id: 'music', ch: 0, title: 'Музыка', ev: 'player:open', target: () => $('pl-name'),
-    text: 'Наверху справа плеер. Щёлкните по названию трека: там источник, радио и громкость.' },
-  { id: 'chat', ch: 1, title: 'Поздоровайтесь', ev: 'chat:sent', view: 'chat', target: () => $('composer'),
-    text: 'Откройте Чат и напишите что-нибудь в любую комнату. "Привет" тоже считается, команда будет рада.' },
-  { id: 'profile', ch: 1, title: 'Своё лицо', ev: 'profile:save', view: 'profile', target: () => $('prof-save'),
-    text: 'В Профиле выберите аватар или цвет и нажмите "Сохранить". Так вас узнают в чате.' },
-  { id: 'theme', ch: 1, title: 'Своя тема', ev: 'look:theme', view: 'profile', target: () => $('theme-list'),
-    text: 'Там же, в Профиле, выберите тему оформления. Не понравится, вернёте "По сезону".' },
-  { id: 'project', ch: 2, title: 'Проект', ev: 'project:open', view: 'projects', target: () => $('proj-list'),
-    text: 'Откройте Проекты и выберите любой проект, хоть "Черновики". Или создайте новый.' },
-  { id: 'ai', ch: 2, title: 'Спросите ассистента', ev: 'assistant:sent', view: 'assistant', target: () => $('ai-text'),
-    text: 'Откройте Ассистент и задайте модели любой вопрос. Можно спросить, как у неё дела, я не ревную.' },
-  { id: 'contrib', ch: 2, title: 'Вклад', ev: 'view:contrib', view: 'contrib',
-    text: 'Загляните во Вклад: отчёты, баллы и ваши реферальные ссылки живут там.' },
-  { id: 'materials', ch: 3, title: 'Материалы', ev: 'view:materials', view: 'materials',
-    text: 'Откройте Материалы. Общая папка доступна всем, туда можно сбросить свои файлы.' },
-  { id: 'tools', ch: 3, title: 'Инструменты', ev: 'view:tools', view: 'tools',
-    text: 'Откройте Инструменты: редакторы кузницы скачиваются оттуда.' },
-  { id: 'kb', ch: 3, title: 'Шпаргалка', ev: 'kb:read', view: 'home', target: () => document.querySelector('#feed .js-yuna'),
-    text: 'Последнее. Откройте мои подсказки (кнопка "Юна" рядом с "Фокусом" или F1 в любом разделе) и прочитайте любую статью.' },
+  { id: 'branch', ch: 0, title: tr('Загляните в ветку'), ev: 'home:branch', view: 'home',
+    text: tr('Граф на главной не для красоты. Наведите курсор на любую ветку и щёлкните: внутри карточки с идеями и обсуждениями.') },
+  { id: 'focus', ch: 0, title: tr('Посмотрите на фокус'), ev: 'focus:panel', view: 'home', target: () => document.querySelector('#feed .js-focus'),
+    text: tr('Нажмите "Фокус" рядом с лентой. Включать не обязательно, просто гляньте, какие бывают таймеры.') },
+  { id: 'music', ch: 0, title: tr('Музыка'), ev: 'player:open', target: () => $('pl-name'),
+    text: tr('Наверху справа плеер. Щёлкните по названию трека: там источник, радио и громкость.') },
+  { id: 'chat', ch: 1, title: tr('Поздоровайтесь'), ev: 'chat:sent', view: 'chat', target: () => $('composer'),
+    text: tr('Откройте Чат и напишите что-нибудь в любую комнату. "Привет" тоже считается, команда будет рада.') },
+  { id: 'profile', ch: 1, title: tr('Своё лицо'), ev: 'profile:save', view: 'profile', target: () => $('prof-save'),
+    text: tr('В Профиле выберите аватар или цвет и нажмите "Сохранить". Так вас узнают в чате.') },
+  { id: 'theme', ch: 1, title: tr('Своя тема'), ev: 'look:theme', view: 'profile', target: () => $('theme-list'),
+    text: tr('Там же, в Профиле, выберите тему оформления. Не понравится, вернёте "По сезону".') },
+  { id: 'project', ch: 2, title: tr('Проект'), ev: 'project:open', view: 'projects', target: () => $('proj-list'),
+    text: tr('Откройте Проекты и выберите любой проект, хоть "Черновики". Или создайте новый.') },
+  { id: 'ai', ch: 2, title: tr('Спросите ассистента'), ev: 'assistant:sent', view: 'assistant', target: () => $('ai-text'),
+    text: tr('Откройте Ассистент и задайте модели любой вопрос. Можно спросить, как у неё дела, я не ревную.') },
+  { id: 'contrib', ch: 2, title: tr('Вклад'), ev: 'view:contrib', view: 'contrib',
+    text: tr('Загляните во Вклад: отчёты, баллы и ваши реферальные ссылки живут там.') },
+  { id: 'materials', ch: 3, title: tr('Материалы'), ev: 'view:materials', view: 'materials',
+    text: tr('Откройте Материалы. Общая папка доступна всем, туда можно сбросить свои файлы.') },
+  { id: 'tools', ch: 3, title: tr('Инструменты'), ev: 'view:tools', view: 'tools',
+    text: tr('Откройте Инструменты: редакторы кузницы скачиваются оттуда.') },
+  { id: 'kb', ch: 3, title: tr('Шпаргалка'), ev: 'kb:read', view: 'home', target: () => document.querySelector('#feed .js-yuna'),
+    text: tr('Последнее. Откройте мои подсказки (кнопка "Юна" рядом с "Фокусом" или F1 в любом разделе) и прочитайте любую статью.') },
 ];
 
 const QUEST_PRAISE = [
-  'Есть! Засчитано.',
-  'Отлично, {name}.',
-  'Вот так. Следующий шаг.',
-  'Быстро! Я даже моргнуть не успела.',
-  'Засчитала. Идём дальше.',
-  'Красиво. Дальше.',
-  'Ага, {g:справился|справилась}. Я запомнила.',
+  tr('Есть! Засчитано.'),
+  tr('Отлично, {name}.'),
+  tr('Вот так. Следующий шаг.'),
+  tr('Быстро! Я даже моргнуть не успела.'),
+  tr('Засчитала. Идём дальше.'),
+  tr('Красиво. Дальше.'),
+  tr('Ага, {g:справился|справилась}. Я запомнила.'),
 ];
 
 const QUEST_JOKES = [
-  'Теперь вы знаете студию лучше, чем я знаю, почему граф иногда мигает.',
-  'Официально обучение пройдено. Неофициально я всё равно буду подсказывать.',
-  'Двенадцать из двенадцати. Были бы у меня руки, я бы похлопала.',
-  'Значок баллов не даёт, зато даёт право говорить "я же {g:проходил|проходила} обучение".',
-  'Приз: я больше не рисую рамочки вокруг кнопок. Это лучшее, что я могу предложить.',
+  tr('Теперь вы знаете студию лучше, чем я знаю, почему граф иногда мигает.'),
+  tr('Официально обучение пройдено. Неофициально я всё равно буду подсказывать.'),
+  tr('Двенадцать из двенадцати. Были бы у меня руки, я бы похлопала.'),
+  tr('Значок баллов не даёт, зато даёт право говорить "я же {g:проходил|проходила} обучение".'),
+  tr('Приз: я больше не рисую рамочки вокруг кнопок. Это лучшее, что я могу предложить.'),
 ];
 
 const YQ = { el: null, ring: null, praising: false, collapsed: false, pos: null, loop: 0 };
@@ -410,7 +410,7 @@ function questPause() {
   coreSave();
   questDraw();
   if (YK.open) renderYuna();
-  toast('Обучение на паузе. Продолжить: кнопка "Юна", вкладка "Обучение".');
+  toast(tr('Обучение на паузе. Продолжить: кнопка "Юна", вкладка "Обучение".'));
 }
 
 function questSkip() {
@@ -439,7 +439,7 @@ function questHit(ev) {
   if (!questLeft(q).length) return questFinish();
   if (cur && cur.id === step.id) questPraise();
   else {
-    toast('Юна: заодно засчитала "' + step.title + '".');
+    toast(tr('Юна: заодно засчитала "') + step.title + '".');
     questDraw();
   }
 }
@@ -472,16 +472,16 @@ function questFinish() {
   if (S.view === 'home') renderFeed();
 }
 
-const questBadge = () => fill('{g:Свой|Своя} в студии', {});
+const questBadge = () => fill(tr('{g:Свой|Своя} в студии'), {});
 
 function questBadgeCard() {
   const q = questState();
   const card = h('div', { class: 'yq-card is-final' },
     h('div', { class: 'yq-final-pic' }, h('img', { src: yunaPic('laugh'), alt: '', draggable: 'false' })),
-    h('div', { class: 'yq-badge' }, h('span', { text: 'Значок' }), h('b', { text: questBadge() })),
+    h('div', { class: 'yq-badge' }, h('span', { text: tr('Значок') }), h('b', { text: questBadge() })),
     h('p', { text: fill(QUEST_JOKES[q.joke || 0], {}) }),
-    h('p', { class: 'muted small', text: 'Подсказки никуда не денутся: кнопка "Юна" на главной или F1.' }),
-    h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Спасибо, Юна', onclick: () => card.remove() }));
+    h('p', { class: 'muted small', text: tr('Подсказки никуда не денутся: кнопка "Юна" на главной или F1.') }),
+    h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Спасибо, Юна'), onclick: () => card.remove() }));
   document.body.append(card);
 }
 
@@ -517,15 +517,15 @@ function questDraw(praise) {
   }
   const pic = h('div', { class: 'yq-pic' }, h('img', { src: yunaPic(praise ? 'proud' : done ? 'smile' : 'hello'), alt: '', draggable: 'false' }));
   if (YQ.collapsed) {
-    el.append(h('button', { class: 'yq-pill', type: 'button', title: 'Обучение: ' + cur.title, onclick: () => {
+    el.append(h('button', { class: 'yq-pill', type: 'button', title: tr('Обучение: ') + cur.title, onclick: () => {
       YQ.collapsed = false;
       questDraw();
     } }, pic, h('span', { text: done + '/' + QUESTS.length })));
     return;
   }
   const head = h('div', { class: 'yq-head' }, pic,
-    h('div', { class: 'yq-where' }, h('b', { text: 'Юна' }), h('span', { class: 'muted small', text: praise ? 'Сделано ' + done + ' из ' + QUESTS.length : QUEST_CHAPTERS[cur.ch] + ', шаг ' + (done + 1) + ' из ' + QUESTS.length })),
-    h('button', { class: 'yq-min', type: 'button', title: 'Свернуть', text: '_', onclick: () => {
+    h('div', { class: 'yq-where' }, h('b', { text: tr('Юна') }), h('span', { class: 'muted small', text: praise ? tr('Сделано ') + done + tr(' из ') + QUESTS.length : QUEST_CHAPTERS[cur.ch] + tr(', шаг ') + (done + 1) + tr(' из ') + QUESTS.length })),
+    h('button', { class: 'yq-min', type: 'button', title: tr('Свернуть'), text: '_', onclick: () => {
       YQ.collapsed = true;
       questDraw();
     } }));
@@ -536,12 +536,12 @@ function questDraw(praise) {
   } else {
     el.append(h('div', { class: 'yq-title', text: cur.title }), h('p', { class: 'yq-text', text: fill(cur.text, {}) }));
     el.append(h('div', { class: 'core-actions' },
-      cur.view && cur.view !== S.view ? h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Перейти', onclick: () => {
+      cur.view && cur.view !== S.view ? h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Перейти'), onclick: () => {
         closeYuna();
         setView(cur.view);
       } }) : null,
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Пропустить', title: 'Шаг уйдёт в конец списка', onclick: questSkip }),
-      h('button', { class: 'b-link', type: 'button', text: 'пауза', onclick: questPause })));
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Пропустить'), title: tr('Шаг уйдёт в конец списка'), onclick: questSkip }),
+      h('button', { class: 'b-link', type: 'button', text: tr('пауза'), onclick: questPause })));
   }
   const bar = h('div', { class: 'yq-bar' }, h('i'));
   bar.firstChild.style.width = Math.round((done / QUESTS.length) * 100) + '%';
@@ -615,12 +615,12 @@ function questOffer() {
   CR.dirty = true;
   coreSave();
   const body = h('div', { class: 'core-body' },
-    h('p', { text: fill('{name}, хотите, покажу студию? Двенадцать коротких шагов, минут на пять. Я подсвечиваю, вы нажимаете, засчитывается только то, что вы правда сделали. В конце значок.', {}) }),
+    h('p', { text: fill(tr('{name}, хотите, покажу студию? Двенадцать коротких шагов, минут на пять. Я подсвечиваю, вы нажимаете, засчитывается только то, что вы правда сделали. В конце значок.'), {}) }),
     h('div', { class: 'core-actions' },
-      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: 'Давайте', onclick: () => questStart() }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Потом', onclick: () => {
+      h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Давайте'), onclick: () => questStart() }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Потом'), onclick: () => {
         hideCoreCard();
-        toast('Хорошо. Обучение ждёт в кнопке "Юна" рядом с "Фокусом".');
+        toast(tr('Хорошо. Обучение ждёт в кнопке "Юна" рядом с "Фокусом".'));
         if (S.view === 'home') renderFeed();
       } })));
   coreFrame(body, true, 'curious');
@@ -633,35 +633,35 @@ function questPane() {
   const box = h('div', { class: 'yp-quest' });
   const done = QUESTS.length - questLeft(q).length;
   if (q.finished) {
-    box.append(h('div', { class: 'yq-badge is-big' }, h('span', { text: 'Значок' }), h('b', { text: questBadge() })),
-      h('p', { text: 'Обучение пройдено ' + fmtDate(q.finished) + '. ' + fill(QUEST_JOKES[q.joke || 0], {}) }),
-      h('button', { class: 'btn btn-s', type: 'button', text: 'Пройти заново', onclick: () => {
+    box.append(h('div', { class: 'yq-badge is-big' }, h('span', { text: tr('Значок') }), h('b', { text: questBadge() })),
+      h('p', { text: tr('Обучение пройдено ') + fmtDate(q.finished) + '. ' + fill(QUEST_JOKES[q.joke || 0], {}) }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Пройти заново'), onclick: () => {
         closeYuna();
         questStart();
       } }));
   } else {
-    box.append(h('p', { text: 'Двенадцать шагов по студии. Я подсвечиваю, куда нажать, и жду. Шаг засчитывается, только когда вы правда это сделали, порядок любой.' }),
+    box.append(h('p', { text: tr('Двенадцать шагов по студии. Я подсвечиваю, куда нажать, и жду. Шаг засчитывается, только когда вы правда это сделали, порядок любой.') }),
       h('div', { class: 'yq-bar is-wide' }, h('i')),
       h('div', { class: 'row gap-s wrap' },
         q.on
-          ? h('button', { class: 'btn btn-s', type: 'button', text: 'Пауза', onclick: questPause })
-          : h('button', { class: 'btn btn-s btn-accent', type: 'button', text: done ? 'Продолжить' : 'Начать', onclick: () => {
+          ? h('button', { class: 'btn btn-s', type: 'button', text: tr('Пауза'), onclick: questPause })
+          : h('button', { class: 'btn btn-s btn-accent', type: 'button', text: done ? tr('Продолжить') : tr('Начать'), onclick: () => {
             closeYuna();
             questStart();
           } }),
-        h('span', { class: 'muted small', text: 'Сделано ' + done + ' из ' + QUESTS.length })));
+        h('span', { class: 'muted small', text: tr('Сделано ') + done + tr(' из ') + QUESTS.length })));
     box.querySelector('.yq-bar i').style.width = Math.round((done / QUESTS.length) * 100) + '%';
   }
   QUEST_CHAPTERS.forEach((name, ch) => {
     const list = h('div', { class: 'yq-steps' });
     for (const s of QUESTS.filter((x) => x.ch === ch)) {
       const ok = !!q.done[s.id];
-      list.append(h('button', { class: 'yq-step' + (ok ? ' is-done' : ''), type: 'button', disabled: ok || !!q.finished, title: ok ? 'Сделано' : 'Сделать этот шаг сейчас', onclick: () => {
+      list.append(h('button', { class: 'yq-step' + (ok ? ' is-done' : ''), type: 'button', disabled: ok || !!q.finished, title: ok ? tr('Сделано') : tr('Сделать этот шаг сейчас'), onclick: () => {
         closeYuna();
         questStart(s.id);
       } }, h('i', { text: ok ? 'v' : '' }), h('span', { text: s.title })));
     }
-    box.append(h('div', { class: 'yq-ch' }, h('div', { class: 'yp-title small', text: 'Глава ' + (ch + 1) + '. ' + name }), list));
+    box.append(h('div', { class: 'yq-ch' }, h('div', { class: 'yp-title small', text: tr('Глава ') + (ch + 1) + '. ' + name }), list));
   });
   return box;
 }
@@ -669,8 +669,8 @@ function questPane() {
 // Состояние обучения для настроек в профиле.
 function questSummary() {
   const q = CR.mem && CR.mem.quest;
-  if (!q) return 'Обучение ещё не начато';
-  if (q.finished) return 'Обучение пройдено, значок "' + questBadge() + '"';
+  if (!q) return tr('Обучение ещё не начато');
+  if (q.finished) return tr('Обучение пройдено, значок "') + questBadge() + '"';
   const done = QUESTS.length - questLeft(q).length;
-  return (q.on ? 'Обучение идёт: ' : 'Обучение: ') + done + ' из ' + QUESTS.length;
+  return (q.on ? tr('Обучение идёт: ') : tr('Обучение: ')) + done + tr(' из ') + QUESTS.length;
 }
