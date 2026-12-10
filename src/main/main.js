@@ -3,7 +3,7 @@
 // делает этот процесс, а интерфейс вызывает только функции из preload.js.
 
 const { tr, setLang, pickLang, getLang } = require('./i18n');
-const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor, globalShortcut } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -12,6 +12,8 @@ const { StudioClient, normalizeServerUrl } = require('./client');
 const { ChatStore } = require('./chatstore');
 const { Tools, registerScheme } = require('./tools');
 const { Tts } = require('./tts');
+const { Listen } = require('./listen');
+const { Helper, MODELS: HELPER_MODELS } = require('./helper');
 const { Runner, schemePrivileges } = require('./runner');
 const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
@@ -29,6 +31,8 @@ let win = null;
 let client = null;
 let tools = null;
 let tts = null; // голоса Piper для озвучки
+let listen = null; // помощник слушает своё имя
+let helper = null; // голосовой помощник (llama.cpp на этом компьютере)
 let updater = null;
 let runner = null;
 let music = null;
@@ -124,7 +128,30 @@ const LOOK = {
   toolPerms: [(x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length <= 40 &&
     Object.entries(x).every(([id, v]) => /^[a-z0-9-]{1,32}$/.test(id) && v && typeof v === 'object' &&
       Object.entries(v).every(([k, d]) => ['mic', 'cam'].includes(k) && ['allow', 'deny'].includes(d))), {}],
+  // Голосовой помощник: какая модель, сколько видеопамяти (МБ, 0: только процессор),
+  // через сколько секунд без дела выгружать, горячая клавиша вне окна, читать ли ответы вслух.
+  helperModel: [oneOf(...HELPER_MODELS.map((m) => m.id)), HELPER_MODELS[0].id],
+  helperVram: [oneOf(0, 256, 512, 768, 1024, 1536, 2048), 0],
+  helperIdle: [oneOf(30, 60, 180, 600), 60],
+  helperGlobal: [isBool, false],
+  helperSpeak: [isBool, true],
+  // Отзываться на имя: слушать микрофон постоянно (и в свёрнутом окне, если включено).
+  // Имя можно задать своё, несколько вариантов через запятую.
+  helperWake: [isBool, false],
+  helperWakeBg: [isBool, false],
+  helperName: [(x) => typeof x === 'string' && x.trim().length >= 2 && x.length <= 60, 'Помощник'],
+  // Что помощнику можно: разделы и чаты, писать сообщения, программы из списка, папки, интернет.
+  helperPerms: [(x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.entries(x).every(([k, v]) => HELPER_PERMS.includes(k) && isBool(v)), {}],
 };
+const HELPER_PERMS = ['nav', 'send', 'apps', 'folders', 'web'];
+const HELPER_PERMS_DEF = { nav: true, send: false, apps: false, folders: false, web: false };
+// Программы и игры, которые помощник может запускать. Меняются только через окно выбора файла
+// (helper:addApp), поэтому их нет в LOOK: путь из интерфейса сюда не попадает.
+const cleanApps = (v) =>
+  (Array.isArray(v) ? v : [])
+    .filter((a) => a && /^[0-9a-f]{10}$/.test(a.id || '') && typeof a.path === 'string' && /\.(exe|lnk|url)$/i.test(a.path) && path.isAbsolute(a.path))
+    .slice(0, 40)
+    .map((a) => ({ id: a.id, name: String(a.name || '').trim().slice(0, 60) || path.basename(a.path), path: a.path.slice(0, 1000) }));
 const cleanRadios = (v) =>
   (Array.isArray(v) ? v : [])
     .filter((r) => r && typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
@@ -144,6 +171,8 @@ function getSettings() {
     musicRadios: cleanRadios(s.musicRadios),
   };
   for (const [k, [ok, def]] of Object.entries(LOOK)) out[k] = ok(s[k]) ? s[k] : def;
+  out.helperPerms = { ...HELPER_PERMS_DEF, ...out.helperPerms };
+  out.helperApps = cleanApps(s.helperApps);
   return out;
 }
 
@@ -1134,6 +1163,81 @@ function registerIpc() {
   handle('tts:remove', (a) => tts.remove(str(a.id, 40)));
   handle('tts:speak', (a) => tts.speak({ voice: str(a.voice, 40), sid: Number(a.sid) || 0, text: str(a.text, 2000), speed: Number(a.speed) || 1 }));
 
+  // Голосовой помощник
+  handle('helper:list', () => helper.list());
+  handle('helper:install', (a) => helper.install(str(a.id, 40)));
+  handle('helper:cancel', (a) => helper.cancel(str(a.id, 40)));
+  handle('helper:remove', (a) => helper.remove(str(a.id, 40)));
+  handle('helper:devices', () => helper.scanDevices());
+  handle('helper:warm', async () => {
+    await helper.ensure();
+    return true;
+  });
+  handle('helper:stop', () => helper.stop().then(() => true));
+  handle('helper:cancelAsk', () => helper.cancelRequests());
+  // Сообщения разговора: роль, текст и вызовы инструментов, всё с ограничением размера.
+  handle('helper:complete', (a) => {
+    const roles = ['system', 'user', 'assistant', 'tool'];
+    const messages = (Array.isArray(a.messages) ? a.messages : []).slice(-40).map((m) => {
+      const out = { role: roles.includes(m && m.role) ? m.role : 'user', content: str(m && m.content, 8000) };
+      if (out.role === 'tool') out.tool_call_id = str(m.tool_call_id, 64);
+      if (out.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+        out.tool_calls = m.tool_calls.slice(0, 4).map((c) => ({
+          id: str(c && c.id, 64),
+          type: 'function',
+          function: { name: str(c && c.function && c.function.name, 64), arguments: str(c && c.function && c.function.arguments, 4000) },
+        }));
+      }
+      return out;
+    });
+    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 16) : []));
+    if (JSON.stringify(messages).length + JSON.stringify(tools).length > 120000) throw Object.assign(new Error('helper_too_long'), { code: 'helper_too_long' });
+    return helper.complete({ messages, tools, maxTokens: int(a.maxTokens) });
+  });
+  handle('listen:list', () => listen.list());
+  handle('listen:install', () => listen.install());
+  handle('listen:cancel', () => listen.cancel());
+  handle('listen:remove', () => listen.remove());
+  handle('listen:start', () => listen.start());
+  handle('listen:stop', () => listen.stop());
+  handle('listen:reset', () => listen.reset());
+  // Звук идёт четыре раза в секунду, без ответа.
+  ipcMain.on('listen:audio', (e, samples) => {
+    if (win && e.sender === win.webContents) listen.audio(samples);
+  });
+  handle('helper:apps', () => helper.apps());
+  handle('helper:addApp', async () => {
+    const a = await helper.pickApp(win);
+    if (!a) return helper.apps();
+    const list = getSettings().helperApps;
+    if (list.length >= 40) throw Object.assign(new Error('helper_apps_full'), { code: 'helper_apps_full' });
+    if (!list.some((x) => x.path.toLowerCase() === a.path.toLowerCase())) saveSettings({ helperApps: [...list, a] });
+    return helper.apps();
+  });
+  handle('helper:renameApp', (a) => {
+    const name = str(a.name, 60).trim();
+    if (!name) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    saveSettings({ helperApps: getSettings().helperApps.map((x) => (x.id === a.id ? { ...x, name } : x)) });
+    return helper.apps();
+  });
+  handle('helper:removeApp', (a) => {
+    saveSettings({ helperApps: getSettings().helperApps.filter((x) => x.id !== a.id) });
+    return helper.apps();
+  });
+  // Действия на компьютере. Разрешения проверяет helper.js, подтверждение спрашивает интерфейс.
+  handle('helper:openApp', (a) => helper.openApp(str(a.id, 20)));
+  handle('helper:mkdir', (a) => helper.createFolder(str(a.place, 20), str(a.name, 400)));
+  handle('helper:showFolder', () => helper.showLastFolder());
+  handle('helper:web', (a) => {
+    if (!getSettings().helperPerms.web) throw Object.assign(new Error('helper_no_perm'), { code: 'helper_no_perm' });
+    let url = '';
+    if (typeof a.query === 'string' && a.query.trim()) url = 'https://www.google.com/search?q=' + encodeURIComponent(a.query.trim().slice(0, 300));
+    else if (typeof a.url === 'string' && /^https?:\/\/[^\s]+$/i.test(a.url.trim())) url = a.url.trim().slice(0, 2000);
+    if (!url) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    browser.open(url);
+    return url;
+  });
+
   handle('settings:get', () => ({ ...getSettings(), restartNeeded: STARTUP.gpuHigh !== getSettings().gpuHigh || STARTUP.gpuAccel !== getSettings().gpuAccel }));
   handle('settings:set', (a) => {
     const patch = {};
@@ -1153,6 +1257,7 @@ function registerIpc() {
     if (patch.zoom && win) win.webContents.setZoomFactor(after.zoom / 100);
     if (patch.theme && browser) browser.themeChanged();
     if (patch.gpuHigh !== undefined && process.platform === 'win32') setWindowsGpuPreference(after.gpuHigh);
+    if (patch.helperGlobal !== undefined) helperShortcut();
     // Видеокарта и ускорение меняются только при запуске.
     after.restartNeeded = STARTUP.gpuHigh !== after.gpuHigh || STARTUP.gpuAccel !== after.gpuAccel;
     return after;
@@ -1277,6 +1382,17 @@ function registerIpc() {
   });
 }
 
+// Ctrl+Alt+Пробел зовёт помощника. Внутри окна клавишу ловит интерфейс, а эта, общая
+// для Windows, работает, когда окно свёрнуто (например, в игре), если её включили в Профиле.
+const HELPER_KEY = 'Control+Alt+Space';
+function helperShortcut() {
+  if (globalShortcut.isRegistered(HELPER_KEY)) globalShortcut.unregister(HELPER_KEY);
+  if (!getSettings().helperGlobal) return;
+  // Пока клавиша занята здесь, окно её не видит: о нажатии сообщаем всегда.
+  const ok = globalShortcut.register(HELPER_KEY, () => send('helper:hotkey', { background: !(win && win.isFocused()) }));
+  if (!ok) send('helper:state', { state: 'key_busy' });
+}
+
 // ---------- запуск ----------
 
 registerScheme([schemePrivileges, musicPrivileges]);
@@ -1320,6 +1436,9 @@ if (!app.requestSingleInstanceLock()) {
     });
     tools.setupSession();
     tts = new Tts({ notify: send });
+    listen = new Listen({ notify: send, tts });
+    helper = new Helper({ notify: send, settings: getSettings });
+    helperShortcut();
     runner = new Runner({
       notify: send,
       onWindow: applyEditorsMode,
@@ -1353,6 +1472,12 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createWindow();
     updater = setupUpdater(send);
+  });
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+    if (helper) helper.stop();
+    if (listen) listen.stop();
   });
 
   app.on('window-all-closed', () => {

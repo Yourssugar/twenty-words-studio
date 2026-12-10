@@ -1180,3 +1180,27 @@ html[data-motion="off"] .yq-ring { animation: none; transition: none; }
 .tts-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .tts-actions { flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 .tts-num { width: 70px; }
+
+/* ---------- голосовой помощник ---------- */
+.hp-pop { position: fixed; right: 20px; bottom: 20px; width: 360px; max-width: calc(100vw - 40px); z-index: 55; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 40px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 8px; }
+.hp-head { align-items: center; }
+.hp-status { font-size: 12px; color: var(--muted); }
+.hp-pop[data-state="listen"] .hp-status { color: var(--danger); }
+.hp-pop[data-state="listen"] .hp-status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--danger); animation: blink 1s infinite; }
+.hp-pop[data-state="think"] .hp-status, .hp-pop[data-state="stt"] .hp-status, .hp-pop[data-state="act"] .hp-status { color: var(--accent); }
+.hp-close { width: 28px; height: 28px; }
+.hp-close svg { width: 14px; height: 14px; }
+.hp-heard { font-size: 13px; color: var(--muted); font-style: italic; }
+.hp-heard:empty, .hp-reply:empty, .hp-meta:empty { display: none; }
+.hp-reply { font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.hp-row { align-items: center; }
+.hp-input { flex: 1; min-width: 0; }
+.hp-mic.is-rec { background: var(--danger); border-color: var(--danger); color: #fff; }
+.hp-edit { width: 100%; resize: vertical; }
+.hp-app { align-items: center; }
+.hp-app-name { width: 190px; flex: none; }
+/* Помощник слушает имя: зелёная точка на кнопке, бледнеет на паузе (помощник занят, идёт запись). */
+#rail-helper.hp-wake::after { content: ""; position: absolute; top: 6px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #3fb950); box-shadow: 0 0 0 2px var(--bg, #000); animation: hp-wake 2.4s ease-in-out infinite; }
+#rail-helper.hp-wake-paused::after { opacity: .35; animation: none; }
+@keyframes hp-wake { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #rail-helper.hp-wake::after { animation: none; } }

@@ -86,6 +86,7 @@
       <button class="rail-btn" data-view="materials" title="Материалы: видео, музыка, фото по проектам"><span class="ico" data-ico="box"></span><span>Материалы</span></button>
       <button class="rail-btn" data-view="bugs" title="Баг-репорты: нашли ошибку, опишите и приложите скриншоты"><span class="ico" data-ico="bug"></span><span>Баги</span><i class="rail-badge" id="badge-bugs" hidden></i></button>
       <button class="rail-btn rail-act" id="rail-browser" type="button" title="Встроенный браузер: сайт и канал студии, TikTok, YouTube, закладки"><span class="ico" data-ico="globe"></span><span>Браузер</span></button>
+      <button class="rail-btn rail-act" id="rail-helper" type="button" title="Голосовой помощник: Ctrl+Alt+Пробел" hidden><span class="ico"></span><span>Помощник</span></button>
       <button class="rail-btn" data-view="tools" title="Инструменты"><span class="ico" data-ico="tools"></span><span>Инструменты</span></button>
       <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span><i class="rail-badge" id="badge-admin" hidden></i></button>
       <div class="rail-spacer"></div>
@@ -425,6 +426,10 @@
             <button class="btn" type="button" id="rules-open">Открыть</button>
           </div>
         </div>
+        <div class="card" id="helper-card">
+          <h2>Голосовой помощник</h2>
+          <div id="helper-settings"></div>
+        </div>
         <div class="card">
           <h2>Приложение</h2>
           <label class="check"><input type="checkbox" id="set-notify"> Уведомления о новых сообщениях, когда окно свёрнуто</label>
@@ -495,6 +500,7 @@
   <script src="focus.js"></script>
   <script src="bugs.js"></script>
   <script src="voice.js"></script>
+  <script src="helper.js"></script>
   <script src="materials.js"></script>
   <script src="core-phrases.js"></script>
   <script src="core-phrases-en.js"></script>

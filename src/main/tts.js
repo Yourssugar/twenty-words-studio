@@ -52,6 +52,7 @@ class Tts {
     this.waiting = new Map(); // номер запроса -> { resolve, reject, timer }
     this.seq = 0;
     this.idle = null;
+    this.keepEngine = () => false; // движок нужен ещё кому-то (распознавание имени помощника)
   }
 
   // WebAssembly работает на любой системе, нужен только tar для распаковки голоса.
@@ -134,11 +135,13 @@ class Tts {
     }
   }
 
-  async installEngine(id, signal) {
+  // channel: куда слать прогресс (распознавание имени качает движок через этот же метод).
+  async installEngine(id, signal, channel) {
     const tmp = path.join(this.dir, '.engine.download');
     const dest = this.engineDir();
+    fs.mkdirSync(this.dir, { recursive: true }); // первым движок может качать распознавание имени
     try {
-      await this.download(ENGINE.url, tmp, { id, size: ENGINE.size, sha256: ENGINE.sha256, phase: 'engine' }, signal);
+      await this.download(ENGINE.url, tmp, { id, size: ENGINE.size, sha256: ENGINE.sha256, phase: 'engine', channel }, signal);
       const stage = dest + '.unpack';
       fs.rmSync(stage, { recursive: true, force: true });
       await extractTarGz(tmp, stage, ['package']);
@@ -172,7 +175,7 @@ class Tts {
         const now = Date.now();
         if (now - lastSent > 150) {
           lastSent = now;
-          this.notify('tts:progress', { id: t.id, phase: t.phase || 'download', got, size: t.size });
+          this.notify(t.channel || 'tts:progress', { id: t.id, phase: t.phase || 'download', got, size: t.size });
         }
       }
     } catch (e) {
@@ -195,7 +198,7 @@ class Tts {
     await this.stopWorker();
     fs.rmSync(this.voiceDir(v), { recursive: true, force: true });
     // Последний голос удалён: движок тоже не нужен.
-    if (!VOICES.some((x) => this.installed(x))) fs.rmSync(path.join(this.dir, 'engine'), { recursive: true, force: true });
+    if (!VOICES.some((x) => this.installed(x)) && !this.keepEngine()) fs.rmSync(path.join(this.dir, 'engine'), { recursive: true, force: true });
     return this.list();
   }
 
@@ -275,4 +278,4 @@ function untarBz2(file, dest) {
   });
 }
 
-module.exports = { Tts, VOICES };
+module.exports = { Tts, VOICES, untarBz2 };
