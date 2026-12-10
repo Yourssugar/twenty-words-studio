@@ -55,6 +55,13 @@ const HP_ERRORS = {
   helper_root_home: tr('Всю папку пользователя выбрать нельзя. Лучше отдельную папку, например в Документах.'),
   helper_root_system: tr('Системные папки и папки программ выбрать нельзя.'),
   helper_need_4b: tr('Это умеет только модель 4B. Её можно скачать и выбрать в Профиле.'),
+  images_not_installed: tr('Модель для картинок не скачана. Профиль, "Голосовой помощник", блок "Картинки".'),
+  images_busy: tr('Уже рисую другую картинку. Подождите.'),
+  images_no_prompt: tr('Непонятно, что нарисовать.'),
+  images_no_memory: tr('Для картинки не хватило памяти. Закройте игры и тяжёлые программы или включите рисование на процессоре в Профиле.'),
+  images_failed: tr('Картинка не получилась. Попробуйте ещё раз.'),
+  images_missing: tr('Этой картинки больше нет.'),
+  helper_read_only: tr('Создавать, править и удалять файлы помощник не умеет: только находить, открывать и читать.'),
   helper_outside: tr('Это за пределами доверенной папки.'),
   helper_bad_ext: tr('Создавать можно только текстовые файлы: txt, md, csv, json, html и похожие.'),
   helper_trash_failed: tr('Windows не дала удалить в Корзину.'),
@@ -108,6 +115,7 @@ function hpPop() {
   const heard = h('div', { class: 'hp-heard' });
   const reply = h('div', { class: 'hp-reply' });
   const meta = h('div', { class: 'hp-meta muted small' });
+  const media = h('div', { class: 'hp-media' });
   const input = h('input', { class: 'hp-input', placeholder: tr('Скажите или напишите, что сделать'), maxlength: '500' });
   const mic = h('button', { class: 'btn btn-ico hp-mic', type: 'button', title: tr('Слушать ({0})', HP_KEY_TEXT) });
   mic.innerHTML = HP_MIC;
@@ -128,11 +136,13 @@ function hpPop() {
     heard,
     reply,
     meta,
+    media,
     h('div', { class: 'row gap-s hp-row' }, input, mic),
   );
   el.hidden = true;
   document.body.append(el);
-  HP.pop = { el, status, heard, reply, meta, input, mic };
+  HP.pop = { el, status, heard, reply, meta, media, input, mic };
+  imDraw();
   return HP.pop;
 }
 
@@ -356,6 +366,8 @@ function hpPcm(r) {
 
 // Чем распознать на компьютере: whisper (точнее, если скачан) или модель имени.
 const WH = { list: null };
+// Картинки для 4B: { list, job: { prompt, state, step, total, started }, last: { id, url, prompt, seconds } }
+const IM = { list: null, job: null, last: null };
 const hpSttReady = () => !!((WH.list && WH.list.installed) || (WK.list && WK.list.installed));
 
 // Подсказка для whisper: имя помощника, чаты и люди, чтобы он писал их правильно.
@@ -441,10 +453,10 @@ function hpSystem() {
   const fileRule = !root
     ? (en ? '- You cannot delete, rename or move files and cannot do anything else on the computer except the tools.' : '- Удалять, переименовывать и перемещать файлы ты не умеешь. Других действий на компьютере, кроме инструментов, тоже нет.')
     : writer
-      ? (en ? `- You work with files only inside the trusted folder "${root.name}": find, open, read, create, append, edit, rename and move, delete to the Recycle Bin (the user confirms deletion). Outside it you touch nothing. File names are relative to it, e.g. "Notes/ideas.txt".`
-        : `- С файлами работаешь только внутри доверенной папки "${root.name}": находишь, открываешь, читаешь, создаёшь, дописываешь, правишь, переименовываешь и перекладываешь, удаляешь в Корзину (удаление человек подтверждает). За её пределами ничего не трогаешь. Имена файлов считаются от неё, например "Заметки/идеи.txt".`)
-      : (en ? `- In the trusted folder "${root.name}" you can only find and open files. Reading and changing them needs the 4B model (Profile). Nothing else on the computer except the tools.`
-        : `- В доверенной папке "${root.name}" ты только находишь и открываешь файлы. Читать и менять их умеет модель 4B (её выбирают в Профиле). Других действий на компьютере, кроме инструментов, нет.`);
+      ? (en ? `- In the trusted folder "${root.name}" you find, open and read files. You cannot create, change, rename or delete files. Outside it you touch nothing. File names are relative to it, e.g. "Notes/ideas.txt".`
+        : `- В доверенной папке "${root.name}" ты находишь, открываешь и читаешь файлы. Создавать, менять, переименовывать и удалять файлы ты не умеешь. За её пределами ничего не трогаешь. Имена файлов считаются от неё, например "Заметки/идеи.txt".`)
+      : (en ? `- In the trusted folder "${root.name}" you can only find and open files. Reading them needs the 4B model (Profile). You cannot create, change or delete files.`
+        : `- В доверенной папке "${root.name}" ты только находишь и открываешь файлы. Читать их умеет модель 4B (её выбирают в Профиле). Создавать, менять и удалять файлы ты не умеешь.`);
   const lines = en
     ? [
       'You are the voice helper in the Twenty Words Studio app on the user\'s computer.',
@@ -490,7 +502,6 @@ function hpSystem() {
         (f ? (en ? ` Selected file: ${f.path}.` : ` Выбран файл: ${f.path}.`) : ''));
     }
   }
-  if (root && writer) lines.push(en ? 'A voice note ("make a note...", "write down...") goes to the end of "Notes.txt" in the trusted folder via append_to_file, starting with the date.' : 'Заметку ("запиши заметку...", "запиши в заметки...") дописывай в конец файла "Заметки.txt" в доверенной папке через append_to_file, в начале строки дата.');
   if (root && root.items.length) {
     const top = root.items.map((x) => x.name + (x.dir ? '/' : '')).join(', ') + (root.total > root.items.length ? (en ? ' and more' : ' и другие') : '');
     lines.push((en ? 'In the trusted folder: ' : 'В доверенной папке: ') + top + '.');
@@ -513,15 +524,17 @@ function hpAbilities() {
   put(P.nav, 'открывать разделы, чаты, инструменты и проекты студии, читать новые сообщения и делать сводки за день', 'open studio sections, chats, tools and projects, read new messages and summarize the day');
   put(P.send, 'писать сообщения и отправлять скриншоты в чаты', 'write messages and send screenshots to chats');
   put(P.apps, 'запускать программы и игры', 'start programs and games');
-  put(!!HP.s.helperRoot, writer ? 'работать с файлами в доверенной папке: искать, открывать, читать, пересказывать, создавать, править, удалять' : 'искать и открывать файлы в доверенной папке', writer ? 'work with files in the trusted folder: find, open, read, summarize, create, edit, delete' : 'find and open files in the trusted folder');
+  put(!!HP.s.helperRoot, writer ? 'искать, открывать, читать и пересказывать файлы в доверенной папке' : 'искать и открывать файлы в доверенной папке', writer ? 'find, open, read and summarize files in the trusted folder' : 'find and open files in the trusted folder');
   if (writer) put(P.nav, 'объяснять код в Проектах', 'explain code in Projects');
-  if (writer) put(P.projects, 'править файлы в Проектах', 'edit files in Projects');
   put(P.folders, 'создавать папки на Рабочем столе, в Документах и Загрузках', 'create folders on the Desktop, in Documents and Downloads');
   put(P.web, 'искать в интернете', 'search the internet');
   put(!!HP.s.helperMemory, 'запоминать заметки о пользователе', 'remember notes about the user');
+  if (writer && IM.list && IM.list.installed) on.push(en ? 'draw pictures by description (you write the description in English yourself)' : 'рисовать картинки по описанию (описание для модели ты пишешь сам по-английски)');
+  if (typeof anReady === 'function' && anReady()) on.push(en ? 'pass questions about documents and hard tasks to the Analyst (the big local AI, it answers in its own window)' : 'передавать вопросы о документах и сложные задачи Аналитику (большой локальный ИИ, отвечает в своём окне)');
   let t = (en ? 'What you can do now: ' : 'Что ты умеешь сейчас: ') + on.join('; ') + '.';
   if (off.length) t += (en ? ' Turned off, the user can turn it on in Profile, "Voice helper": ' : ' Выключено, человек может включить в Профиле, блок "Голосовой помощник": ') + off.join('; ') + '.';
-  if (!writer) t += en ? ' Reading and editing files and explaining code needs the 4B model (Profile).' : ' Читать и править файлы и объяснять код умеет модель 4B (выбирается в Профиле).';
+  if (!writer) t += en ? ' Reading files and explaining code needs the 4B model (Profile).' : ' Читать файлы и объяснять код умеет модель 4B (выбирается в Профиле).';
+  t += en ? ' You never create, edit or delete files: if asked, say so.' : ' Создавать, править и удалять файлы ты не умеешь никогда: если просят, так и скажи.';
   t += en ? ' You can be called with a hotkey, the button on the left, or by name if that is on.' : ' Позвать тебя можно клавишей, кнопкой слева или по имени, если это включено.';
   return t;
 }
@@ -613,7 +626,6 @@ function hpTools() {
     out.push(hpFn('ask_assistant', 'Send a project file to the studio Assistant (big server models) with a question, for big code changes or hard questions.', { project: projArg, file: pfArg, question: { type: 'string' } }, ['question']));
     if (hpWriter()) {
       out.push(hpFn('explain_project_file', 'Read a project file to explain it, a function in it, or answer a question about the code.', { project: projArg, file: pfArg, question: { type: 'string', description: 'What to explain, in the user\'s words' } }, ['question']));
-      if (p.projects) out.push(hpFn('edit_project_file', 'Make a small change in a project file. The user sees the changes and confirms.', { project: projArg, file: pfArg, instruction: { type: 'string', description: 'What to change, in the user\'s words' } }, ['instruction']));
     }
   }
   if (HP.s.helperRoot) {
@@ -628,14 +640,18 @@ function hpTools() {
         name: fileArg,
         whole: { type: 'boolean', description: 'true: the user wants a summary or retelling of the whole file, even a long one' },
       }, ['name']));
-      out.push(hpFn('create_file', 'Create a new text file in the trusted folder (txt if no extension).', { name: fileArg, content: { type: 'string', description: 'Full text of the file' } }));
-      out.push(hpFn('append_to_file', 'Add text to the end of a text file in the trusted folder. Creates the file if it does not exist.', { name: fileArg, text: { type: 'string' } }));
-      out.push(hpFn('edit_file', 'Change a text file in the trusted folder as the user asks (fix, rewrite, remove a line, translate...).', { name: fileArg, instruction: { type: 'string', description: 'What to change, in the user\'s words' } }));
-      out.push(hpFn('rename_file', 'Rename a file or folder, or move it into another folder inside the trusted folder.', { name: fileArg, new_name: { type: 'string', description: 'New name, or a path like "Архив/отчёт.txt" to move' } }));
-      out.push(hpFn('make_folder', 'Create a folder inside the trusted folder.', { name: fileArg }));
-      out.push(hpFn('delete_file', 'Delete a file or folder from the trusted folder to the Recycle Bin. The user confirms.', { name: fileArg }));
-      out.push(hpFn('undo_last', 'Undo the last change in the trusted folder.', {}, []));
     }
+  }
+  if (typeof anReady === 'function' && anReady()) {
+    out.push(hpFn('ask_analyst', 'Pass a question or a task to the Analyst, the big local AI of the studio. It reads and analyzes documents in the user\'s folder, compares, calculates, writes reports, answers hard questions. It answers in its own window, in text. Use it when the user names the Analyst or asks for analysis, a comparison, a report or a long document.', {
+      question: { type: 'string', description: 'The question or task in the user\'s words, complete, without "спроси аналитика"' },
+    }));
+  }
+  if (hpWriter() && IM.list && IM.list.installed) {
+    out.push(hpFn('draw_image', 'Draw a picture with the local image model. You write the picture description yourself, in English. The picture appears in the helper window in 10-60 seconds (several minutes without a video card).', {
+      prompt: { type: 'string', description: 'Detailed picture description in ENGLISH, 20-80 words: subject, setting, style (photo, illustration, pixel art, watercolor...), light, colors, composition. Any text to show in the picture in "quotes".' },
+      shape: { type: 'string', enum: ['square', 'portrait', 'landscape', 'wide'], description: 'square by default; portrait = vertical (phone, poster); landscape = horizontal; wide = 16:9 (wallpaper, video cover)' },
+    }, ['prompt']));
   }
   if (HP.s.helperMemory) {
     out.push(hpFn('memory', 'Your memory about the user. save: when the user asks to remember something about them, or tells a lasting fact about themselves (name, likes, habits, plans, who is who in the team). Not for one-time things and not for notes to a file. forget: remove a note, or everything.', {
@@ -841,8 +857,12 @@ function hpFront() {
   studio.app.notify(tr('Помощник ждёт подтверждения'), tr('Откройте окно студии.'));
 }
 
+// С 0.9.4 помощник файлы не меняет. Если модель всё же позовёт старый инструмент, отказ.
+const HP_CHANGE_TOOLS = new Set(['edit_project_file', 'create_file', 'append_to_file', 'edit_file', 'rename_file', 'make_folder', 'delete_file', 'undo_last']);
+
 async function hpRun(name, a) {
   const P = HP.s.helperPerms;
+  if (HP_CHANGE_TOOLS.has(name)) return { ok: false, say: hpErr('helper_read_only') };
   switch (name) {
     case 'open_section': {
       if (!P.nav) return HP_NOT_ALLOWED();
@@ -994,6 +1014,21 @@ async function hpRun(name, a) {
       if (S.view !== 'projects') setView('projects');
       await runCurrent();
       return { ok: true, say: tr('Запускаю {0}.', pr.full.title) };
+    }
+    case 'draw_image': {
+      if (!hpWriter()) return { ok: false, say: hpErr('helper_need_4b') };
+      if (!IM.list || !IM.list.installed) return { ok: false, say: hpErr('images_not_installed') };
+      if (IM.job) return { ok: false, say: hpErr('images_busy') };
+      const prompt = String(a.prompt || '').trim();
+      if (!prompt) return { ok: false, say: hpErr('images_no_prompt') };
+      imStart(prompt, String(a.shape || 'square'));
+      return { ok: true, say: HP.s.imagesGpu === false ? tr('Рисую на процессоре, это займёт несколько минут. Картинка появится здесь.') : tr('Рисую, картинка появится здесь.') };
+    }
+    case 'ask_analyst': {
+      if (typeof anFromHelper !== 'function') return { ok: false, say: tr('Аналитик не скачан.') };
+      const q = String(a.question || '').trim();
+      if (!q) return { ok: false, say: tr('Что спросить у Аналитика?') };
+      return anFromHelper(q);
     }
     case 'ask_assistant': {
       if (!P.nav) return HP_NOT_ALLOWED();
@@ -2241,6 +2276,7 @@ async function hpLoad() {
   try {
     [HP.list, HP.apps, HP.s, WK.list, WH.list] = await Promise.all([call(studio.helper.list()), call(studio.helper.apps()), call(studio.settings.get()), call(studio.listen.list()), call(studio.whisper.list()).catch(() => null)]);
     HP.memory = await call(studio.helper.memory()).catch(() => []);
+    IM.list = await call(studio.images.list()).catch(() => null);
   } catch {
     return;
   }
@@ -2298,11 +2334,11 @@ function hpSettings() {
     perm('nav', tr('Открывать разделы, чаты и инструменты студии')),
     perm('send', tr('Писать сообщения в чаты (каждое вы видите и подтверждаете)')),
     perm('apps', tr('Запускать программы и игры из списка ниже')),
-    perm('projects', tr('Править файлы в Проектах студии (только 4B, каждую правку вы видите и подтверждаете)')),
     perm('folders', tr('Создавать папки на Рабочем столе, в Документах и Загрузках')),
     perm('web', tr('Искать в интернете и открывать сайты во встроенном браузере')),
-    h('p', { class: 'muted small', text: tr('Вне доверенной папки (она ниже) помощник файлы не удаляет, не переименовывает и не перемещает.') })));
+    h('p', { class: 'muted small', text: tr('Файлы помощник не создаёт, не правит, не переименовывает и не удаляет: ни в доверенной папке, ни где-то ещё.') })));
   box.append(hpMemorySettings(s));
+  box.append(imSettings(s));
 
   // Программы: добавленные файлом можно переименовать, отмеченные в меню Пуск выбираются окном с галочками.
   const apps = h('div', { class: 'col gap-s' });
@@ -2358,8 +2394,8 @@ function hpSettings() {
     rootBox.append(h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Выбрать папку'), onclick: hpPickRoot })));
   }
   rootBox.append(
-    h('p', { class: 'muted small', text: tr('Одна папка, где помощник хозяйничает сам. С моделью 2B он находит и открывает в ней файлы. С 4B ещё читает и пересказывает, создаёт, дописывает и правит текстовые файлы, переименовывает и раскладывает по папкам, удаляет в Корзину (каждое удаление вы подтверждаете). Последние 20 изменений можно отменить: кнопкой или словами "отмени".') }),
-    h('p', { class: 'muted small', text: writer ? tr('Сейчас выбрана 4B: помощнику можно всё перечисленное.') : has4b ? tr('Сейчас выбрана 2B: только найти и открыть. Чтобы помощник работал с файлами, выберите 4B выше.') : tr('Сейчас только найти и открыть. Чтобы помощник работал с файлами, скачайте 4B выше.') }),
+    h('p', { class: 'muted small', text: tr('Папка с вашими файлами. С моделью 2B помощник находит и открывает в ней файлы. С 4B ещё читает и пересказывает текстовые файлы. Создавать, править, переименовывать и удалять файлы помощник не умеет. Эту же папку читает Аналитик (карточка ниже).') }),
+    h('p', { class: 'muted small', text: writer ? tr('Сейчас выбрана 4B: найти, открыть и прочитать.') : has4b ? tr('Сейчас выбрана 2B: только найти и открыть. Чтобы помощник читал файлы, выберите 4B выше.') : tr('Сейчас только найти и открыть. Чтобы помощник читал файлы, скачайте 4B выше.') }),
     h('p', { class: 'muted small', text: tr('Лучше завести для него отдельную папку, а не отдавать Документы целиком. Диск целиком, папку пользователя и системные папки выбрать нельзя. Содержимое файлов никуда не отправляется, его читает только модель на этом компьютере.') }));
   box.append(rootBox);
 
@@ -2370,6 +2406,134 @@ function hpSettings() {
     checkOf(tr('Читать ответы помощника вслух'), s.helperSpeak, (v) => hpSave({ helperSpeak: v }))));
   box.append(wkSettings(s));
   box.append(whSettings(s));
+}
+
+// ---------- картинки (4B) ----------
+
+async function imStart(prompt, shape) {
+  IM.job = { prompt, state: 'loading', step: 0, total: 0, started: Date.now() };
+  IM.last = null;
+  imDraw();
+  try {
+    const r = await call(studio.images.draw(prompt, shape));
+    const url = await call(studio.images.preview(r.id));
+    IM.last = { ...r, url };
+    IM.job = null;
+    hpShow();
+    imDraw();
+    hpSay(tr('Картинка готова.'));
+  } catch (err) {
+    IM.job = null;
+    imDraw();
+    if (err.code !== 'cancelled') hpSay(hpErrOf(err));
+  }
+}
+
+// Под ответом помощника: ход рисования или готовая картинка с кнопками.
+function imDraw() {
+  const box = HP.pop && HP.pop.media;
+  if (!box) return;
+  box.innerHTML = '';
+  const j = IM.job;
+  if (j) {
+    const sec = Math.round((Date.now() - j.started) / 1000);
+    const text = j.state === 'steps' && j.total ? tr('Рисую: шаг {0} из {1}', j.step, j.total) : j.state === 'decode' ? tr('Почти готово...') : tr('Загружаю модель для картинок...');
+    const pct = j.state === 'steps' && j.total ? Math.round((j.step / j.total) * 100) : 0;
+    box.append(h('div', { class: 'col gap-s' },
+      h('div', { class: 'muted small', text: text + ' (' + tr('{0} с', sec) + ')' }),
+      h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })),
+      h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s', type: 'button', text: tr('Остановить'), onclick: () => studio.images.stop() }))));
+    return;
+  }
+  const l = IM.last;
+  if (!l) return;
+  const img = h('img', { class: 'hp-img', src: l.url, alt: l.prompt, title: l.prompt });
+  img.addEventListener('click', () => studio.images.open(l.id));
+  box.append(img, h('div', { class: 'row gap-s' },
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Открыть'), onclick: () => call(studio.images.open(l.id)).catch((err) => toast(hpErrOf(err))) }),
+    h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Сохранить как'), onclick: async () => {
+      try {
+        await call(studio.images.saveAs(l.id, l.prompt.split(/\s+/).slice(0, 6).join(' ')));
+      } catch (err) {
+        toast(hpErrOf(err));
+      }
+    } }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Убрать'), onclick: () => {
+      IM.last = null;
+      imDraw();
+    } })),
+    h('div', { class: 'muted small', text: tr('{0}x{1}, нарисовано за {2} с', l.width, l.height, l.seconds) }));
+}
+
+studio.images.onState((d) => {
+  if (!IM.job || !d) return;
+  IM.job.state = d.state;
+  if (d.state === 'steps') {
+    IM.job.step = d.step;
+    IM.job.total = d.total;
+  }
+  imDraw();
+});
+setInterval(() => IM.job && imDraw(), 1000);
+
+function imSettings(s) {
+  const L = IM.list;
+  const box = h('div', { class: 'field' }, h('span', { text: tr('Картинки') }));
+  if (!L || !L.supported) return box;
+  box.append(h('p', { class: 'muted small', text: tr('Модель 4B может рисовать картинки: скажите "нарисуй кота-космонавта в стиле комикса", помощник сам напишет подробное описание, а отдельная модель нарисует. Скачивается отдельно, около {0}. Нужно от 16 ГБ оперативной памяти. С видеокартой от 4 ГБ картинка рисуется примерно за 10-60 секунд, на процессоре несколько минут. Картинки остаются в студии (последние 40), сохраняете их вы сами кнопкой "Сохранить как".', hpGb(L.total)) }));
+  const pr = HP.progress.get('images');
+  const row = h('div', { class: 'row gap-s tts-actions' });
+  if (pr || L.busy) {
+    let text = tr('подготовка...');
+    if (pr && pr.phase === 'engine') text = tr('движок: {0} из {1}', hpMb(pr.got || 0), hpMb(pr.size || 0));
+    else if (pr && pr.phase === 'check') text = tr('проверяю скачанное...');
+    else if (pr && pr.phase === 'unpack') text = tr('распаковка...');
+    else if (pr && pr.all) text = tr('{0} из {1}', hpGb(pr.done || 0), hpGb(pr.all));
+    else if (pr && pr.size) text = tr('{0} из {1}', hpGb(pr.got || 0), hpGb(pr.size));
+    const pct = pr && pr.phase === 'download' ? Math.min(100, Math.round(pr.all ? ((pr.done || 0) / pr.all) * 100 : pr.size ? ((pr.got || 0) / pr.size) * 100 : 0)) : 0;
+    row.append(h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })), h('span', { class: 'muted small', text }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Пауза'), title: tr('Скачанное сохранится, потом можно продолжить'), onclick: () => studio.images.cancel() }));
+  } else if (!L.installed) {
+    row.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: L.size < L.total ? tr('Докачать модель для картинок (ещё {0})', hpGb(L.size)) : tr('Скачать модель для картинок ({0})', hpGb(L.size)), onclick: imInstall }));
+  } else {
+    row.append(h('span', { class: 'tag', text: tr('скачана') }), h('button', { class: 'btn btn-s', type: 'button', text: tr('Удалить'), onclick: imRemove }));
+  }
+  box.append(row);
+  if (L.installed) {
+    box.append(checkOf(tr('Рисовать на видеокарте (на процессоре картинка меньше и рисуется в разы дольше)'), s.imagesGpu !== false, (v) => hpSave({ imagesGpu: v })));
+    if (!HP.list.models.some((m) => m.writer && m.installed)) box.append(h('p', { class: 'small', text: tr('Рисует только модель 4B: скачайте и выберите её выше.') }));
+  }
+  return box;
+}
+
+async function imInstall() {
+  const L = IM.list;
+  if (L.ramGb && L.ramGb < 14.5) {
+    const go = await modal({ title: tr('Памяти может не хватить'), body: tr('На этом компьютере {0} ГБ оперативной памяти, а для картинок нужно от 16 ГБ. Скачать всё равно?', String(L.ramGb).replace('.', ',')), ok: tr('Скачать') });
+    if (!go) return;
+  }
+  HP.progress.set('images', { phase: 'download', got: 0, size: L.size });
+  hpSettings();
+  try {
+    IM.list = await call(studio.images.install());
+    toast(tr('Модель для картинок скачана. Скажите помощнику 4B: "нарисуй..."'));
+  } catch (err) {
+    if (err.code !== 'cancelled') toast(hpErr(err.code));
+    else toast(tr('Скачивание на паузе. Нажмите "Докачать", когда будет удобно.'));
+  } finally {
+    HP.progress.delete('images');
+  }
+  hpLoad();
+}
+
+async function imRemove() {
+  if (!(await modal({ title: tr('Удалить модель для картинок?'), body: tr('Удалится около {0}. Уже нарисованные картинки останутся в студии. Скачать модель можно снова.', hpGb(IM.list.total)), ok: tr('Удалить'), danger: true }))) return;
+  try {
+    IM.list = await call(studio.images.remove());
+  } catch (err) {
+    toast(hpErr(err.code));
+  }
+  hpLoad();
 }
 
 // ---------- Профиль: память ----------

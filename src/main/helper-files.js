@@ -44,10 +44,12 @@ function dist(a, b) {
 }
 
 class HelperFiles {
-  // settings: () => настройки; canWrite: () => выбрана ли модель, которой можно менять файлы.
-  constructor({ settings, canWrite }) {
+  // settings: () => настройки; canRead: () => выбрана ли модель, которой можно читать файлы (4B).
+  // canChange: () => можно ли менять файлы. С 0.9.4 нельзя никому: 4B натворила бы дел по ошибке.
+  constructor({ settings, canRead, canChange }) {
     this.settings = settings;
-    this.canWrite = canWrite;
+    this.canRead = canRead;
+    this.canChange = canChange || (() => false);
     this.undoDir = path.join(app.getPath('userData'), 'helper-undo');
     this.journal = [];
     this.seq = 0;
@@ -234,14 +236,19 @@ class HelperFiles {
     return { rel: this.rel(full) };
   }
 
-  // ---------- работа с содержимым (только 4B) ----------
+  // ---------- работа с содержимым ----------
 
+  read4b() {
+    if (!this.canRead()) throw err('helper_need_4b');
+  }
+
+  // Создавать, менять, переносить и удалять файлы помощнику больше нельзя.
   write4b() {
-    if (!this.canWrite()) throw err('helper_need_4b');
+    if (!this.canChange()) throw err('helper_read_only');
   }
 
   read(name, limit) {
-    this.write4b();
+    this.read4b();
     const full = this.resolve(name, 'file');
     if (!TEXT_EXT.has(extOf(full))) throw err('helper_not_text', { detail: this.rel(full) });
     const st = fs.statSync(full);

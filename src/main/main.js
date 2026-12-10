@@ -15,6 +15,8 @@ const { Tts } = require('./tts');
 const { Listen } = require('./listen');
 const { Helper, MODELS: HELPER_MODELS } = require('./helper');
 const { Whisper } = require('./whisper');
+const { Analyst } = require('./analyst');
+const { Images } = require('./images');
 const { HelperFiles } = require('./helper-files');
 const { HelperTimers } = require('./helper-timers');
 const { HelperMemory } = require('./helper-memory');
@@ -42,6 +44,8 @@ let helperMemory = null; // заметки помощника о пользов�
 let helperTimersOn = false; // окно готово их получать
 let helper = null; // голосовой помощник (llama.cpp на этом компьютере)
 let whisper = null; // распознавание просьб помощнику на этом компьютере (whisper.cpp)
+let analyst = null; // Аналитик: большая модель для документов доверенной папки
+let images = null; // картинки по описанию (stable-diffusion.cpp)
 let updater = null;
 let runner = null;
 let music = null;
@@ -153,6 +157,8 @@ const LOOK = {
   helperAppsAll: [isBool, false],
   helperAppsAsk: [isBool, true],
   helperMemory: [isBool, true], // помощник сам записывает заметки о пользователе
+  analystGpu: [isBool, true], // Аналитику можно видеокарту (llama.cpp сам решает, сколько)
+  imagesGpu: [isBool, true], // картинки на видеокарте (иначе на процессоре, меньше и дольше)
   helperSttLocal: [isBool, false], // распознавать просьбы на компьютере всегда, а не только без связи
   // Доверенная папка помощника. Меняется только через окно выбора папки (helper:pickRoot).
   helperRoot: [(x) => typeof x === 'string' && x.length < 1000 && (x === '' || path.isAbsolute(x)), ''],
@@ -1225,6 +1231,60 @@ function registerIpc() {
   handle('listen:start', () => listen.start());
   handle('listen:stop', () => listen.stop());
   handle('listen:reset', () => listen.reset());
+  // Аналитик (src/main/analyst.js).
+  handle('analyst:list', () => analyst.list());
+  handle('analyst:check', () => analyst.check());
+  handle('analyst:install', () => analyst.install());
+  handle('analyst:cancel', () => analyst.cancel());
+  handle('analyst:remove', () => analyst.remove());
+  handle('analyst:state', () => analyst.state());
+  handle('analyst:index', () => analyst.index());
+  handle('analyst:stopIndex', () => analyst.stopIndex());
+  handle('analyst:search', (a) => analyst.search(str(a.query, 500), int(a.k) || 8));
+  handle('analyst:read', (a) => analyst.read(str(a.name, 400), int(a.part) || 1));
+  handle('analyst:docs', (a) => analyst.docList(str(a.folder, 400), str(a.query, 100)));
+  handle('analyst:abort', () => analyst.abort());
+  handle('analyst:saveReport', (a) => analyst.saveReport(str(a.name, 120), str(a.content, 300000)));
+  // Картинки для помощника (src/main/images.js).
+  handle('images:list', () => images.list());
+  handle('images:install', () => images.install());
+  handle('images:cancel', () => images.cancel());
+  handle('images:remove', () => images.remove());
+  handle('images:draw', (a) => images.draw({ prompt: str(a.prompt, 1500), shape: str(a.shape, 20) }));
+  handle('images:stop', () => images.stopDraw());
+  handle('images:preview', (a) => images.dataUrl(str(a.id, 40)));
+  handle('images:open', async (a) => {
+    const e = await shell.openPath(images.pathOf(str(a.id, 40)));
+    if (e) throw Object.assign(new Error('helper_app_failed'), { code: 'helper_app_failed' });
+    return true;
+  });
+  handle('images:saveAs', async (a) => {
+    const from = images.pathOf(str(a.id, 40));
+    const name = str(a.name, 80).replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').trim() || 'image';
+    const res = await dialog.showSaveDialog(win, {
+      title: tr('Сохранить картинку'),
+      defaultPath: path.join(app.getPath('pictures'), name + '.png'),
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    });
+    if (res.canceled || !res.filePath) return '';
+    await fs.promises.copyFile(from, res.filePath);
+    shell.showItemInFolder(res.filePath);
+    return res.filePath;
+  });
+  handle('analyst:complete', (a) => {
+    const roles = ['system', 'user', 'assistant', 'tool'];
+    const messages = (Array.isArray(a.messages) ? a.messages : []).slice(-60).map((m) => {
+      const out = { role: roles.includes(m && m.role) ? m.role : 'user', content: str(m && m.content, 60000) };
+      if (out.role === 'tool') out.tool_call_id = str(m.tool_call_id, 64);
+      if (out.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+        out.tool_calls = m.tool_calls.slice(0, 6).map((c) => ({ id: str(c && c.id, 64), type: 'function', function: { name: str(c && c.function && c.function.name, 64), arguments: str(c && c.function && c.function.arguments, 60000) } }));
+      }
+      return out;
+    });
+    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 12) : []));
+    if (JSON.stringify(messages).length + JSON.stringify(tools).length > 400000) throw Object.assign(new Error('helper_too_long'), { code: 'helper_too_long' });
+    return analyst.complete({ messages, tools, maxTokens: int(a.maxTokens), think: a.think === true });
+  });
   handle('whisper:list', () => whisper.list());
   handle('whisper:install', () => whisper.install());
   handle('whisper:cancel', () => whisper.cancel());
@@ -1573,7 +1633,10 @@ if (!app.requestSingleInstanceLock()) {
         }
       },
     });
-    helperFiles = new HelperFiles({ settings: getSettings, canWrite: () => { const m = helper.current(); return !!(m && m.writer); } });
+    helperFiles = new HelperFiles({ settings: getSettings, canRead: () => { const m = helper.current(); return !!(m && m.writer); }, canChange: () => false });
+    analyst = new Analyst({ helper, files: helperFiles, settings: getSettings, notify: send });
+    helper.keepEngine = () => analyst.installed();
+    images = new Images({ helper, settings: getSettings, notify: send });
     helperShortcut();
     runner = new Runner({
       notify: send,
@@ -1615,6 +1678,8 @@ if (!app.requestSingleInstanceLock()) {
     if (helper) helper.stop();
     if (listen) listen.stop(true);
     if (whisper) whisper.stop();
+    if (analyst) analyst.stop();
+    if (images) images.stopDraw();
     if (helperTimers) helperTimers.stop();
   });
 

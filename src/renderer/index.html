@@ -87,6 +87,7 @@
       <button class="rail-btn" data-view="bugs" title="Баг-репорты: нашли ошибку, опишите и приложите скриншоты"><span class="ico" data-ico="bug"></span><span>Баги</span><i class="rail-badge" id="badge-bugs" hidden></i></button>
       <button class="rail-btn rail-act" id="rail-browser" type="button" title="Встроенный браузер: сайт и канал студии, TikTok, YouTube, закладки"><span class="ico" data-ico="globe"></span><span>Браузер</span></button>
       <button class="rail-btn rail-act" id="rail-helper" type="button" title="Голосовой помощник: Ctrl+Alt+Пробел" hidden><span class="ico"></span><span>Помощник</span></button>
+      <button class="rail-btn" data-view="analyst" id="rail-analyst" type="button" title="Аналитик: локальный ИИ для документов" hidden><span class="ico"></span><span>Аналитик</span></button>
       <button class="rail-btn" data-view="tools" title="Инструменты"><span class="ico" data-ico="tools"></span><span>Инструменты</span></button>
       <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span><i class="rail-badge" id="badge-admin" hidden></i></button>
       <div class="rail-spacer"></div>
@@ -266,6 +267,29 @@
       <aside class="ai-notes" id="ai-notes" hidden></aside>
     </div>
 
+    <!-- Аналитик: большая локальная модель для документов (analyst.js) -->
+    <div class="view view-ai view-an" data-view-pane="analyst" hidden>
+      <main class="chat">
+        <header class="chat-head row between">
+          <div class="grow">
+            <div class="chat-title">Аналитик</div>
+            <div class="chat-sub" id="an-sub"></div>
+          </div>
+          <div class="row gap-s">
+            <label class="check an-think" title="Модель сначала рассуждает про себя: ответ точнее, но дольше"><input type="checkbox" id="an-think"> Думать дольше</label>
+            <button class="btn btn-s" type="button" id="an-reindex" hidden>Обновить документы</button>
+            <button class="btn btn-s" type="button" id="an-clear">Новый разговор</button>
+          </div>
+        </header>
+        <div class="log ai-log" id="an-log"></div>
+        <form class="composer" id="an-composer">
+          <textarea id="an-text" rows="1" placeholder="Вопрос о документах. Enter отправить, Shift+Enter новая строка" maxlength="8000"></textarea>
+          <button class="btn btn-accent" type="submit" id="an-send">Спросить</button>
+          <button class="btn" type="button" id="an-stop" hidden>Стоп</button>
+        </form>
+      </main>
+    </div>
+
     <!-- Инструменты -->
     <div class="view view-tools" data-view-pane="tools" hidden>
       <div class="page">
@@ -430,6 +454,10 @@
           <h2>Голосовой помощник</h2>
           <div id="helper-settings"></div>
         </div>
+        <div class="card" id="analyst-card">
+          <h2>Аналитик</h2>
+          <div id="analyst-settings"></div>
+        </div>
         <div class="card">
           <h2>Приложение</h2>
           <label class="check"><input type="checkbox" id="set-notify"> Уведомления о новых сообщениях, когда окно свёрнуто</label>
@@ -501,6 +529,7 @@
   <script src="bugs.js"></script>
   <script src="voice.js"></script>
   <script src="helper.js"></script>
+  <script src="analyst.js"></script>
   <script src="materials.js"></script>
   <script src="core-phrases.js"></script>
   <script src="core-phrases-en.js"></script>

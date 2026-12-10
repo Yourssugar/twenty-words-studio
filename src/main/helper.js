@@ -273,7 +273,8 @@ class Helper {
         const now = Date.now();
         if (now - lastSent > 200) {
           lastSent = now;
-          this.notify('helper:progress', { id: t.id, phase: t.phase || 'download', got, size: total });
+          // all/done: общий прогресс, когда подряд качается несколько файлов (картинки).
+          this.notify('helper:progress', { id: t.id, phase: t.phase || 'download', got, size: total, ...(t.all ? { all: t.all, done: (t.base || 0) + got } : {}) });
         }
       }
     } catch (e) {
@@ -301,7 +302,7 @@ class Helper {
     fs.rmSync(this.modelFile(m), { force: true });
     fs.rmSync(this.modelFile(m) + '.part', { force: true });
     // Ни одной модели не осталось: движок тоже не нужен.
-    if (!MODELS.some((x) => this.installed(x))) {
+    if (!MODELS.some((x) => this.installed(x)) && !(this.keepEngine && this.keepEngine())) {
       await this.stop();
       fs.rmSync(path.join(this.dir, 'engine'), { recursive: true, force: true });
       this.devices = null;

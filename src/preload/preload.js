@@ -235,6 +235,38 @@ contextBridge.exposeInMainWorld('studio', {
     trash: (rel) => call('hfiles:trash', { rel }),
     undo: () => call('hfiles:undo'),
   },
+  // Картинки по описанию для помощника 4B (src/main/images.js).
+  images: {
+    list: () => call('images:list'),
+    install: () => call('images:install'),
+    cancel: () => call('images:cancel'),
+    remove: () => call('images:remove'),
+    draw: (prompt, shape) => call('images:draw', { prompt, shape }),
+    stop: () => call('images:stop'),
+    preview: (id) => call('images:preview', { id }),
+    open: (id) => call('images:open', { id }),
+    saveAs: (id, name) => call('images:saveAs', { id, name }),
+    onState: on('images:state'),
+  },
+  // Аналитик: большая модель для документов доверенной папки (src/main/analyst.js).
+  analyst: {
+    list: () => call('analyst:list'),
+    check: () => call('analyst:check'),
+    install: () => call('analyst:install'),
+    cancel: () => call('analyst:cancel'),
+    remove: () => call('analyst:remove'),
+    state: () => call('analyst:state'),
+    index: () => call('analyst:index'),
+    stopIndex: () => call('analyst:stopIndex'),
+    search: (query, k) => call('analyst:search', { query, k }),
+    read: (name, part) => call('analyst:read', { name, part }),
+    docs: (folder, query) => call('analyst:docs', { folder, query }),
+    complete: (messages, tools, maxTokens, think) => call('analyst:complete', { messages, tools, maxTokens, think }),
+    abort: () => call('analyst:abort'),
+    saveReport: (name, content) => call('analyst:saveReport', { name, content }),
+    onState: on('analyst:state'),
+    onIndex: on('analyst:index'),
+  },
   // Помощник распознаёт речь на компьютере через whisper (src/main/whisper.js).
   whisper: {
     list: () => call('whisper:list'),
