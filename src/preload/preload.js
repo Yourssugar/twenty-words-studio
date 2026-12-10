@@ -51,7 +51,7 @@ contextBridge.exposeInMainWorld('studio', {
     branch: (id, title, note) => call('admin:branch', { id, title, note }),
   },
   voice: {
-    transcribe: (id, audio, type) => call('voice:transcribe', { id, audio, type }),
+    transcribe: (id, audio, type, quick) => call('voice:transcribe', { id, audio, type, quick }),
     onState: on('voice:state'),
   },
   ai: {
@@ -204,6 +204,40 @@ contextBridge.exposeInMainWorld('studio', {
     onProgress: on('helper:progress'),
     onState: on('helper:state'),
     onHotkey: on('helper:hotkey'),
+    scanApps: () => call('helper:scanApps'),
+    setApps: (ids) => call('helper:setApps', { ids }),
+    pickRoot: () => call('helper:pickRoot'),
+    clearRoot: () => call('helper:clearRoot'),
+    timers: () => call('helper:timers'),
+    timerAdd: (kind, at, text) => call('helper:timerAdd', { kind, at, text }),
+    timerCancel: (id, all) => call('helper:timerCancel', { id, all }),
+    volume: (action, steps) => call('helper:volume', { action, steps }),
+    screenshot: () => call('helper:screenshot'),
+    onTimer: on('helper:timer'),
+  },
+  // Доверенная папка помощника (src/main/helper-files.js). Ответ как у всех: { ok, data } или { ok: false, error, detail }.
+  hfiles: {
+    find: (query, kind, ext, newest) => call('hfiles:find', { query, kind, ext, newest }),
+    list: (folder) => call('hfiles:list', { folder }),
+    open: (name) => call('hfiles:open', { name }),
+    show: (name) => call('hfiles:show', { name }),
+    read: (name, limit) => call('hfiles:read', { name, limit }),
+    create: (name, content) => call('hfiles:create', { name, content }),
+    append: (name, text) => call('hfiles:append', { name, text }),
+    replace: (rel, content) => call('hfiles:replace', { rel, content }),
+    mkdir: (name) => call('hfiles:mkdir', { name }),
+    rename: (name, to) => call('hfiles:rename', { name, to }),
+    what: (name) => call('hfiles:what', { name }),
+    trash: (rel) => call('hfiles:trash', { rel }),
+    undo: () => call('hfiles:undo'),
+  },
+  // Помощник распознаёт речь на компьютере через whisper (src/main/whisper.js).
+  whisper: {
+    list: () => call('whisper:list'),
+    install: () => call('whisper:install'),
+    cancel: () => call('whisper:cancel'),
+    remove: () => call('whisper:remove'),
+    recognize: (samples, lang, prompt) => call('whisper:recognize', { samples, lang, prompt }),
   },
   // Помощник слушает своё имя (src/main/listen.js).
   listen: {
@@ -214,6 +248,7 @@ contextBridge.exposeInMainWorld('studio', {
     start: () => call('listen:start'),
     stop: () => call('listen:stop'),
     reset: () => call('listen:reset'),
+    recognize: (samples) => call('listen:recognize', { samples }),
     audio: (samples) => samples instanceof Float32Array && samples.length <= 16000 && ipcRenderer.send('listen:audio', samples),
     onProgress: on('listen:progress'),
     onState: on('listen:state'),

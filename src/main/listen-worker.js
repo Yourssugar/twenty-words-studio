@@ -16,6 +16,8 @@
 //   { t: 'load', engine, asr: { dir, encoder, decoder, joiner }, vad }
 //   { t: 'audio', samples }   Float32Array, 16 кГц моно
 //   { t: 'reset' }            забыть начатую фразу
+//   { t: 'recognize', id, samples }   распознать готовую запись целиком (просьба помощнику,
+//                                     когда нет связи с сервером): ответ { t: 'result', id, text }
 // Ответы: { t: 'ready' }, { t: 'text', text, sec, ms }, { t: 'error', error }
 
 const path = require('path');
@@ -105,6 +107,9 @@ process.parentPort.on('message', (e) => {
       }
     } else if (m.t === 'reset' && vad) {
       vad.clear();
+    } else if (m.t === 'recognize' && rec) {
+      const s = m.samples instanceof Float32Array ? m.samples : new Float32Array(m.samples || []);
+      process.parentPort.postMessage({ t: 'result', id: m.id, text: s.length ? recognize(s).text : '' });
     }
   } catch (err) {
     process.parentPort.postMessage({ t: 'error', error: String((err && err.message) || err) });

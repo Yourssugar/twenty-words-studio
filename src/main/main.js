@@ -3,7 +3,7 @@
 // делает этот процесс, а интерфейс вызывает только функции из preload.js.
 
 const { tr, setLang, pickLang, getLang } = require('./i18n');
-const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor, globalShortcut, desktopCapturer } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -14,6 +14,9 @@ const { Tools, registerScheme } = require('./tools');
 const { Tts } = require('./tts');
 const { Listen } = require('./listen');
 const { Helper, MODELS: HELPER_MODELS } = require('./helper');
+const { Whisper } = require('./whisper');
+const { HelperFiles } = require('./helper-files');
+const { HelperTimers } = require('./helper-timers');
 const { Runner, schemePrivileges } = require('./runner');
 const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
@@ -32,7 +35,11 @@ let client = null;
 let tools = null;
 let tts = null; // голоса Piper для озвучки
 let listen = null; // помощник слушает своё имя
+let helperFiles = null; // доверенная папка помощника
+let helperTimers = null; // таймеры и напоминания помощника
+let helperTimersOn = false; // окно готово их получать
 let helper = null; // голосовой помощник (llama.cpp на этом компьютере)
+let whisper = null; // распознавание просьб помощнику на этом компьютере (whisper.cpp)
 let updater = null;
 let runner = null;
 let music = null;
@@ -140,18 +147,29 @@ const LOOK = {
   helperWake: [isBool, false],
   helperWakeBg: [isBool, false],
   helperName: [(x) => typeof x === 'string' && x.trim().length >= 2 && x.length <= 60, 'Помощник'],
+  // Программы: разрешить все установленные (и новые тоже), спрашивать ли перед запуском.
+  helperAppsAll: [isBool, false],
+  helperAppsAsk: [isBool, true],
+  helperSttLocal: [isBool, false], // распознавать просьбы на компьютере всегда, а не только без связи
+  // Доверенная папка помощника. Меняется только через окно выбора папки (helper:pickRoot).
+  helperRoot: [(x) => typeof x === 'string' && x.length < 1000 && (x === '' || path.isAbsolute(x)), ''],
   // Что помощнику можно: разделы и чаты, писать сообщения, программы из списка, папки, интернет.
   helperPerms: [(x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.entries(x).every(([k, v]) => HELPER_PERMS.includes(k) && isBool(v)), {}],
 };
-const HELPER_PERMS = ['nav', 'send', 'apps', 'folders', 'web'];
-const HELPER_PERMS_DEF = { nav: true, send: false, apps: false, folders: false, web: false };
+const HELPER_PERMS = ['nav', 'send', 'apps', 'folders', 'web', 'projects'];
+const HELPER_PERMS_DEF = { nav: true, send: false, apps: false, folders: false, web: false, projects: false };
 // Программы и игры, которые помощник может запускать. Меняются только через окно выбора файла
 // (helper:addApp), поэтому их нет в LOOK: путь из интерфейса сюда не попадает.
+// Два вида: файл программы или ярлыка (path) и программа из меню Пуск (appId, из helper.scanApps).
 const cleanApps = (v) =>
   (Array.isArray(v) ? v : [])
-    .filter((a) => a && /^[0-9a-f]{10}$/.test(a.id || '') && typeof a.path === 'string' && /\.(exe|lnk|url)$/i.test(a.path) && path.isAbsolute(a.path))
-    .slice(0, 40)
-    .map((a) => ({ id: a.id, name: String(a.name || '').trim().slice(0, 60) || path.basename(a.path), path: a.path.slice(0, 1000) }));
+    .filter((a) => a && /^[0-9a-f]{10}$/.test(a.id || '') && (
+      (typeof a.path === 'string' && /\.(exe|lnk|url)$/i.test(a.path) && path.isAbsolute(a.path)) ||
+      (typeof a.appId === 'string' && a.appId.length <= 400 && !/["\u0000-\u001f]/.test(a.appId))))
+    .slice(0, 300)
+    .map((a) => (a.appId
+      ? { id: a.id, name: String(a.name || '').trim().slice(0, 80) || 'App', appId: a.appId }
+      : { id: a.id, name: String(a.name || '').trim().slice(0, 60) || path.basename(a.path), path: a.path.slice(0, 1000) }));
 const cleanRadios = (v) =>
   (Array.isArray(v) ? v : [])
     .filter((r) => r && typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
@@ -566,6 +584,7 @@ function handle(channel, fn) {
     } catch (err) {
       const out = { ok: false, error: err.code || err.message || 'error' };
       if (Number.isInteger(err.item)) out.item = err.item;
+      if (typeof err.detail === 'string' || Array.isArray(err.detail)) out.detail = err.detail; // например, какие файлы подошли
       return out;
     }
   });
@@ -1017,6 +1036,8 @@ function registerIpc() {
     const audio = a.audio instanceof Uint8Array ? Buffer.from(a.audio) : null;
     if (!id || !audio || audio.length < 200 || audio.length > 2 * 1024 * 1024) throw Object.assign(new Error('bad_audio'), { code: 'bad_audio' });
     const type = a.type === 'audio/ogg' ? 'audio/ogg' : 'audio/webm';
+    // quick: помощник. Не ждём связи три минуты: есть распознавание на компьютере.
+    if (a.quick === true) return client.request('POST', '/api/voice/transcribe', undefined, { raw: audio, type, extra: { 'X-Voice-Id': id }, timeout: 20000 });
     const until = Date.now() + 3 * 60 * 1000;
     let delay = 1500;
     for (;;) {
@@ -1179,18 +1200,18 @@ function registerIpc() {
   handle('helper:complete', (a) => {
     const roles = ['system', 'user', 'assistant', 'tool'];
     const messages = (Array.isArray(a.messages) ? a.messages : []).slice(-40).map((m) => {
-      const out = { role: roles.includes(m && m.role) ? m.role : 'user', content: str(m && m.content, 8000) };
+      const out = { role: roles.includes(m && m.role) ? m.role : 'user', content: str(m && m.content, 12000) };
       if (out.role === 'tool') out.tool_call_id = str(m.tool_call_id, 64);
       if (out.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
         out.tool_calls = m.tool_calls.slice(0, 4).map((c) => ({
           id: str(c && c.id, 64),
           type: 'function',
-          function: { name: str(c && c.function && c.function.name, 64), arguments: str(c && c.function && c.function.arguments, 4000) },
+          function: { name: str(c && c.function && c.function.name, 64), arguments: str(c && c.function && c.function.arguments, 12000) },
         }));
       }
       return out;
     });
-    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 16) : []));
+    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 32) : []));
     if (JSON.stringify(messages).length + JSON.stringify(tools).length > 120000) throw Object.assign(new Error('helper_too_long'), { code: 'helper_too_long' });
     return helper.complete({ messages, tools, maxTokens: int(a.maxTokens) });
   });
@@ -1201,16 +1222,98 @@ function registerIpc() {
   handle('listen:start', () => listen.start());
   handle('listen:stop', () => listen.stop());
   handle('listen:reset', () => listen.reset());
+  handle('whisper:list', () => whisper.list());
+  handle('whisper:install', () => whisper.install());
+  handle('whisper:cancel', () => whisper.cancel());
+  handle('whisper:remove', () => whisper.remove());
+  handle('whisper:recognize', (a) => whisper.recognize(a.samples instanceof Float32Array ? a.samples : null, a.lang === 'en' ? 'en' : 'ru', str(a.prompt, 300)));
+  handle('listen:recognize', (a) => listen.recognize(a.samples instanceof Float32Array ? a.samples : null));
   // Звук идёт четыре раза в секунду, без ответа.
   ipcMain.on('listen:audio', (e, samples) => {
     if (win && e.sender === win.webContents) listen.audio(samples);
   });
   handle('helper:apps', () => helper.apps());
+  // Установленные программы с отметками: что уже в списке помощника.
+  handle('helper:scanApps', async () => {
+    const own = new Set(getSettings().helperApps.filter((a) => a.appId).map((a) => a.id));
+    return (await helper.scanApps(true)).map((a) => ({ id: a.id, name: a.name, picked: own.has(a.id) }));
+  });
+  // Отмеченные галочками: программы из Пуска берутся только из найденного, добавленные вручную остаются.
+  handle('helper:setApps', async (a) => {
+    const want = new Set(Array.isArray(a.ids) ? a.ids.filter((x) => typeof x === 'string').slice(0, 600) : []);
+    const found = await helper.scanApps();
+    const manual = getSettings().helperApps.filter((x) => !x.appId);
+    const picked = found.filter((x) => want.has(x.id)).map(({ id, name, appId }) => ({ id, name, appId }));
+    saveSettings({ helperApps: [...manual, ...picked].slice(0, 300) });
+    return helper.apps();
+  });
+  // Доверенная папка.
+  handle('helper:pickRoot', async () => {
+    const r = await dialog.showOpenDialog(win, { title: tr('Доверенная папка помощника'), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return getSettings().helperRoot;
+    const p = r.filePaths[0];
+    const bad = HelperFiles.checkRoot(p);
+    if (bad) throw Object.assign(new Error(bad), { code: bad });
+    saveSettings({ helperRoot: p });
+    helperFiles.forget();
+    return p;
+  });
+  handle('helper:clearRoot', () => {
+    saveSettings({ helperRoot: '' });
+    helperFiles.forget();
+    return '';
+  });
+  // Действия в доверенной папке. Что можно какой модели, проверяет helper-files.js.
+  const F = () => helperFiles;
+  const s400 = (x) => str(x, 400);
+  handle('hfiles:find', (a) => F().find({ query: s400(a.query), kind: ['file', 'folder'].includes(a.kind) ? a.kind : 'any', ext: str(a.ext, 10), newest: a.newest === true }));
+  handle('hfiles:list', (a) => F().list(s400(a.folder)));
+  handle('hfiles:open', (a) => F().open(s400(a.name)));
+  handle('hfiles:show', (a) => F().show(s400(a.name)));
+  handle('hfiles:read', (a) => F().read(s400(a.name), int(a.limit)));
+  handle('hfiles:create', (a) => F().create(s400(a.name), str(a.content, 200000)));
+  handle('hfiles:append', (a) => F().append(s400(a.name), str(a.text, 20000)));
+  handle('hfiles:replace', (a) => F().replace(s400(a.rel), str(a.content, 200000)));
+  handle('hfiles:mkdir', (a) => F().mkdir(s400(a.name)));
+  handle('hfiles:rename', (a) => F().rename(s400(a.name), s400(a.to)));
+  handle('hfiles:what', (a) => F().what(s400(a.name)));
+  handle('hfiles:trash', (a) => F().trash(s400(a.rel)));
+  handle('hfiles:undo', () => F().undo());
+  // Таймеры и напоминания. Первый вызов из окна запускает их: пропущенные приходят сразу.
+  handle('helper:timers', () => {
+    if (!helperTimersOn) {
+      helperTimersOn = true;
+      setTimeout(() => helperTimers.start(), 1500);
+    }
+    return helperTimers.list();
+  });
+  handle('helper:timerAdd', (a) => helperTimers.add({ kind: a.kind === 'reminder' ? 'reminder' : 'timer', at: Number(a.at), text: str(a.text, 200) }));
+  handle('helper:timerCancel', (a) => helperTimers.cancel(str(a.id, 20), a.all === true));
+  // Громкость Windows: те же клавиши, что на клавиатуре (шаг 2%).
+  handle('helper:volume', (a) => {
+    if (process.platform !== 'win32') throw Object.assign(new Error('helper_unsupported'), { code: 'helper_unsupported' });
+    const key = { up: 175, down: 174, mute: 173 }[a.action];
+    if (!key) throw Object.assign(new Error('bad_input'), { code: 'bad_input' });
+    const n = a.action === 'mute' ? 1 : Math.max(1, Math.min(50, int(a.steps) || 5));
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const cmd = `$w = New-Object -ComObject WScript.Shell; 1..${n} | ForEach-Object { $w.SendKeys([char]${key}) }`;
+    return new Promise((resolve) => execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 15000 }, () => resolve(true)));
+  });
+  // Снимок экрана, на котором сейчас мышь. В чат он уходит только после подтверждения в окне.
+  handle('helper:screenshot', async () => {
+    if (!getSettings().helperPerms.send) throw Object.assign(new Error('helper_no_perm'), { code: 'helper_no_perm' });
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+    const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const src = list.find((x) => String(x.display_id) === String(d.id)) || list[0];
+    if (!src || src.thumbnail.isEmpty()) throw Object.assign(new Error('helper_screenshot_failed'), { code: 'helper_screenshot_failed' });
+    return 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(92).toString('base64');
+  });
   handle('helper:addApp', async () => {
     const a = await helper.pickApp(win);
     if (!a) return helper.apps();
     const list = getSettings().helperApps;
-    if (list.length >= 40) throw Object.assign(new Error('helper_apps_full'), { code: 'helper_apps_full' });
+    if (list.length >= 300) throw Object.assign(new Error('helper_apps_full'), { code: 'helper_apps_full' });
     if (!list.some((x) => x.path.toLowerCase() === a.path.toLowerCase())) saveSettings({ helperApps: [...list, a] });
     return helper.apps();
   });
@@ -1251,7 +1354,7 @@ function registerIpc() {
     if (a.notifications !== undefined) patch.notifications = !!a.notifications;
     if (a.theme !== undefined && THEME_IDS.includes(a.theme)) patch.theme = a.theme;
     // Папка с музыкой меняется только через окно выбора папки (music:pickFolder).
-    for (const [k, [ok]] of Object.entries(LOOK)) if (k !== 'musicFolder' && a[k] !== undefined && ok(a[k])) patch[k] = a[k];
+    for (const [k, [ok]] of Object.entries(LOOK)) if (k !== 'musicFolder' && k !== 'helperRoot' && a[k] !== undefined && ok(a[k])) patch[k] = a[k];
     if (a.musicRadios !== undefined) patch.musicRadios = cleanRadios(a.musicRadios);
     const after = saveSettings(patch);
     if (patch.zoom && win) win.webContents.setZoomFactor(after.zoom / 100);
@@ -1438,6 +1541,27 @@ if (!app.requestSingleInstanceLock()) {
     tts = new Tts({ notify: send });
     listen = new Listen({ notify: send, tts });
     helper = new Helper({ notify: send, settings: getSettings });
+    whisper = new Whisper({ helper });
+    helperTimers = new HelperTimers({
+      file: path.join(app.getPath('userData'), 'helper-timers.json'),
+      onFire: (t, missed) => {
+        send('helper:timer', { ...t, missed });
+        if (win && !win.isFocused()) {
+          win.flashFrame(true);
+          if (Notification.isSupported()) {
+            const n = new Notification({ title: t.kind === 'timer' ? tr('Таймер') : tr('Напоминание'), body: t.text || tr('Время вышло'), icon: ICON });
+            n.on('click', () => {
+              if (!win) return;
+              if (win.isMinimized()) win.restore();
+              win.show();
+              win.focus();
+            });
+            n.show();
+          }
+        }
+      },
+    });
+    helperFiles = new HelperFiles({ settings: getSettings, canWrite: () => { const m = helper.current(); return !!(m && m.writer); } });
     helperShortcut();
     runner = new Runner({
       notify: send,
@@ -1477,7 +1601,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     if (helper) helper.stop();
-    if (listen) listen.stop();
+    if (listen) listen.stop(true);
+    if (whisper) whisper.stop();
+    if (helperTimers) helperTimers.stop();
   });
 
   app.on('window-all-closed', () => {

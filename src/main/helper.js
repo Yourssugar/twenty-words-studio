@@ -36,7 +36,8 @@ const ENGINE_API = 'https://api.github.com/repos/ggml-org/llama.cpp/releases/tag
 const ENGINE_URL = `https://github.com/ggml-org/llama.cpp/releases/download/${ENGINE.tag}/${ENGINE.asset}`;
 
 // layers: слоёв в модели, по ним считается, сколько поместится в разрешённую видеопамять.
-// ram: сколько примерно занимает в памяти вместе с контекстом 4096.
+// ram: сколько примерно занимает в памяти вместе с контекстом ctx.
+// writer: модели можно читать и менять файлы доверенной папки (2B только находит и открывает).
 const MODELS = [
   {
     id: 'qwen35-2b',
@@ -47,6 +48,8 @@ const MODELS = [
     sha256: 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223',
     layers: 24,
     ram: 2.0,
+    ctx: 6144, // инструментов стало много: их описание занимает около 2000 токенов
+    writer: false,
     license: 'Apache 2.0',
   },
   {
@@ -57,12 +60,13 @@ const MODELS = [
     size: 2740937888,
     sha256: '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4',
     layers: 32,
-    ram: 3.5,
+    ram: 3.7,
+    ctx: 8192, // правка файла: файл и его новая версия должны поместиться вместе
+    writer: true,
     license: 'Apache 2.0',
   },
 ];
 
-const CTX = 4096;
 const VRAM_OVERHEAD = 220 * 1048576; // буферы видеокарты, когда на неё ушёл хотя бы один слой
 const err = (code, extra) => Object.assign(new Error(code), { code }, extra || {});
 
@@ -148,6 +152,7 @@ class Helper {
         size: m.size,
         ram: m.ram,
         layers: m.layers,
+        writer: m.writer,
         license: m.license,
         installed: this.installed(m),
         busy: this.busy.has(m.id),
@@ -363,7 +368,7 @@ class Helper {
       '--host', '127.0.0.1',
       '--port', String(this.port),
       '--api-key', this.key,
-      '-c', String(CTX),
+      '-c', String(m.ctx || 4096),
       '-np', '1',
       '-t', String(threads),
       '--no-webui',
@@ -502,7 +507,8 @@ class Helper {
       top_k: 20,
       min_p: 0,
       presence_penalty: 1.0,
-      max_tokens: Math.max(1, Math.min(600, maxTokens || 300)),
+      // Обычный ответ до 600 токенов, правка файла у 4B до 3000.
+      max_tokens: Math.max(1, Math.min(this.current() && this.current().writer ? 3000 : 600, maxTokens || 300)),
       stream: false,
       cache_prompt: true,
     };
@@ -529,11 +535,11 @@ class Helper {
       }
       const msg = j.choices[0].message || {};
       return {
-        content: typeof msg.content === 'string' ? msg.content.slice(0, 4000) : '',
+        content: typeof msg.content === 'string' ? msg.content.slice(0, 20000) : '',
         tool_calls: (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).slice(0, 4).map((c) => ({
           id: String(c.id || '').slice(0, 64) || crypto.randomBytes(6).toString('hex'),
           type: 'function',
-          function: { name: String((c.function && c.function.name) || '').slice(0, 64), arguments: String((c.function && c.function.arguments) || '{}').slice(0, 4000) },
+          function: { name: String((c.function && c.function.name) || '').slice(0, 64), arguments: String((c.function && c.function.arguments) || '{}').slice(0, 12000) },
         })),
         tokens: j.timings ? { prompt: j.timings.prompt_n, gen: j.timings.predicted_n, ms: Math.round((j.timings.prompt_ms || 0) + (j.timings.predicted_ms || 0)) } : null,
       };
@@ -551,8 +557,43 @@ class Helper {
 
   // ---------- программы и игры из списка ----------
 
-  apps() {
-    return (this.settings().helperApps || []).map(({ id, name, path: p }) => ({ id, name, file: path.basename(p), missing: !fs.existsSync(p) }));
+  // Список для интерфейса. Если разрешены все установленные, к выбранным вручную
+  // добавляются найденные (scanApps), без повторов по названию.
+  async apps() {
+    const s = this.settings();
+    const own = (s.helperApps || []).map(({ id, name, path: p, appId }) => ({ id, name, file: p ? path.basename(p) : '', start: !!appId, missing: p ? !fs.existsSync(p) : false }));
+    if (!s.helperAppsAll) return own;
+    const seen = new Set(own.map((a) => a.name.toLowerCase()));
+    const found = (await this.scanApps().catch(() => [])).filter((a) => !seen.has(a.name.toLowerCase()));
+    return [...own, ...found.map((a) => ({ id: a.id, name: a.name, file: '', start: true, missing: false, all: true }))];
+  }
+
+  // Установленные программы и игры, как их видит меню Пуск (Get-StartApps: обычные программы,
+  // приложения из Microsoft Store, ярлыки игр Steam). Запускаются через shell:AppsFolder.
+  // id: хеш AppID, его и хранит список; сам AppID берётся только из этого списка.
+  scanApps(fresh) {
+    if (process.platform !== 'win32') return Promise.resolve([]);
+    if (!fresh && this.scan && Date.now() - this.scan.at < 10 * 60 * 1000) return Promise.resolve(this.scan.apps);
+    if (this.scanning) return this.scanning;
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const cmd = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress';
+    this.scanning = new Promise((resolve) => {
+      execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { windowsHide: true, timeout: 30000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' }, (e, out) => {
+        let list = [];
+        try {
+          const j = JSON.parse(String(out || '').trim() || '[]');
+          list = Array.isArray(j) ? j : [j];
+        } catch {
+          list = [];
+        }
+        resolve(cleanStartApps(list));
+      });
+    }).then((apps) => {
+      this.scanning = null;
+      if (apps.length) this.scan = { at: Date.now(), apps };
+      return apps;
+    });
+    return this.scanning;
   }
 
   async pickApp(win) {
@@ -568,11 +609,17 @@ class Helper {
     return { id: crypto.randomBytes(5).toString('hex'), name: name.slice(0, 60), path: p };
   }
 
-  // Запуск только того, что человек сам добавил в список.
+  // Запуск только того, что человек сам отметил (или всех установленных, если он так решил).
   async openApp(id) {
-    if (!this.settings().helperPerms.apps) throw err('helper_no_perm');
-    const a = (this.settings().helperApps || []).find((x) => x.id === id);
+    const s = this.settings();
+    if (!s.helperPerms.apps) throw err('helper_no_perm');
+    let a = (s.helperApps || []).find((x) => x.id === id);
+    if (!a && s.helperAppsAll) a = (await this.scanApps()).find((x) => x.id === id);
     if (!a) throw err('not_found');
+    if (a.appId) {
+      await launchStartApp(a.appId);
+      return a.name;
+    }
     if (!fs.existsSync(a.path)) throw err('helper_app_missing');
     const e = await shell.openPath(a.path);
     if (e) throw err('helper_app_failed');
@@ -607,6 +654,37 @@ class Helper {
     if (this.lastFolder && fs.existsSync(this.lastFolder)) shell.openPath(this.lastFolder);
     return true;
   }
+}
+
+// Что показывать из меню Пуск: без удаления программ, справок, сайтов и документов.
+const START_SKIP = /uninstall|unins\d|удал|деинстал|readme|read me|\bhelp\b|справк|manual|руководств|documentation|документац|license|лиценз|changelog|release notes|what'?s new|website|веб-сайт|сайт|\bsupport\b|поддержк|feedback/i;
+function cleanStartApps(list) {
+  const out = [];
+  const seen = new Set();
+  for (const x of list) {
+    const name = String((x && x.Name) || '').trim().slice(0, 80);
+    const appId = String((x && x.AppID) || '').trim();
+    if (!name || !appId || appId.length > 400 || /["\u0000-\u001f]/.test(appId) || appId.startsWith('-')) continue;
+    if (START_SKIP.test(name)) continue;
+    if (/^https?:/i.test(appId) || /\.(txt|pdf|chm|html?|url|rtf|md|docx?)$/i.test(appId)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: crypto.createHash('sha256').update(appId).digest('hex').slice(0, 10), name, appId });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 600);
+}
+
+function launchStartApp(appId) {
+  // Ярлыки игр Steam в Пуске ведут на адрес steam://, его открывает сам Steam.
+  if (/^steam:\/\/rungameid\/\d+$/i.test(appId)) return shell.openExternal(appId).catch(() => Promise.reject(err('helper_app_failed')));
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
+  return new Promise((resolve, reject) => {
+    const p = spawn(exe, ['shell:AppsFolder\\' + appId], { windowsHide: true, detached: true, stdio: 'ignore' });
+    p.on('error', () => reject(err('helper_app_failed')));
+    p.unref();
+    setTimeout(resolve, 300);
+  });
 }
 
 function freePort() {
@@ -646,4 +724,4 @@ function findFile(dir, name, depth) {
   return null;
 }
 
-module.exports = { Helper, MODELS };
+module.exports = { cleanStartApps, Helper, MODELS, unzip };

@@ -27,6 +27,9 @@ const HP = {
   pop: null,
   ctrl: 0, // номер текущего запроса: отменённый ответ не показываем
   background: false, // позвали клавишей, когда окно не в фокусе
+  root: null, // доверенная папка для модели: { name, items, total }
+  projUndo: [], // правки файлов проектов: [{ projectId, fileId, path, body }]
+  lastChange: '', // что отменять словами "отмени": 'proj' или 'file'
 };
 
 const HP_KEY_TEXT = 'Ctrl+Alt+' + tr('Пробел');
@@ -45,6 +48,19 @@ const HP_ERRORS = {
   helper_app_failed: tr('Windows не смогла запустить программу.'),
   helper_bad_name: tr('Такое имя папки Windows не примет.'),
   helper_apps_full: tr('В списке уже 40 программ.'),
+  helper_no_root: tr('Доверенная папка не выбрана. Профиль, "Голосовой помощник".'),
+  helper_root_missing: tr('Доверенной папки больше нет на месте. Выберите её заново в Профиле.'),
+  helper_root_drive: tr('Целый диск выбрать нельзя. Создайте для помощника отдельную папку.'),
+  helper_root_home: tr('Всю папку пользователя выбрать нельзя. Лучше отдельную папку, например в Документах.'),
+  helper_root_system: tr('Системные папки и папки программ выбрать нельзя.'),
+  helper_need_4b: tr('Это умеет только модель 4B. Её можно скачать и выбрать в Профиле.'),
+  helper_outside: tr('Это за пределами доверенной папки.'),
+  helper_bad_ext: tr('Создавать можно только текстовые файлы: txt, md, csv, json, html и похожие.'),
+  helper_trash_failed: tr('Windows не дала удалить в Корзину.'),
+  helper_nothing_undo: tr('Отменять нечего.'),
+  helper_bad_time: tr('Напоминание можно поставить на время в ближайшую неделю.'),
+  helper_timers_full: tr('Уже 30 таймеров и напоминаний. Отмените ненужные.'),
+  helper_screenshot_failed: tr('Не получилось снять экран.'),
   listen_not_installed: tr('Распознавание имени не скачано. Профиль, "Голосовой помощник".'),
   tts_unpack: tr('Не получилось распаковать файлы. Нужна Windows 10 или новее.'),
   busy: tr('Уже скачивается.'),
@@ -54,6 +70,32 @@ const HP_ERRORS = {
   cancelled: tr('Отменено.'),
 };
 const hpErr = (code) => HP_ERRORS[code] || errText(code);
+// Ошибки с подробностями: какой файл не нашёлся, какие подошли.
+function hpErrOf(e) {
+  const d = e && e.detail;
+  const one = Array.isArray(d) ? '' : String(d || '');
+  switch (e && e.code) {
+    case 'helper_file_missing': return tr('В доверенной папке нет "{0}".', one);
+    case 'helper_file_many': return tr('Подходит несколько: {0}. Какой?', (Array.isArray(d) ? d : []).join(', '));
+    case 'helper_not_text': return tr('{0} не текстовый файл, его можно только открыть.', one);
+    case 'helper_file_big': return tr('{0} слишком большой, чтобы прочитать целиком.', one);
+    case 'helper_file_exists': return tr('{0} уже есть.', one);
+    case 'helper_undo_trash': return tr('Удалённое лежит в Корзине Windows, вернуть {0} можно оттуда.', one);
+    default: return hpErr(e && e.code);
+  }
+}
+// Как call(), но с подробностями ошибки.
+async function hpF(promise) {
+  const r = await promise;
+  if (!r.ok) throw Object.assign(new Error(r.error), { code: r.error, detail: r.detail });
+  return r.data;
+}
+// Можно ли выбранной модели читать и менять файлы (4B).
+function hpWriter() {
+  const m = HP.list && HP.list.models.find((x) => x.id === HP.list.current);
+  return !!(m && m.writer);
+}
+const HP_APPS_ENUM = 40; // больше программ: названия не перечисляем в подсказке, ищем по сказанному
 const hpGb = (n) => (n / 1073741824).toFixed(2).replace('.', ',') + tr(' ГБ');
 const hpMb = (n) => Math.round(n / 1048576) + tr(' МБ');
 
@@ -182,7 +224,7 @@ async function hpListen(opts = {}) {
   }
   const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
   const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 24000 });
-  const r = { rec, stream, chunks: [], started: Date.now(), spoke: 0, quietFrom: 0, floor: 0, n: 0, cancel: false, ctx: null };
+  const r = { rec, stream, chunks: [], pcm: [], pcmLen: 0, started: Date.now(), spoke: 0, quietFrom: 0, floor: 0, n: 0, cancel: false, ctx: null };
   HP.rec = r;
   rec.ondataavailable = (e) => e.data && e.data.size && r.chunks.push(e.data);
   rec.onstop = () => hpRecDone(r);
@@ -194,6 +236,12 @@ async function hpListen(opts = {}) {
     proc.onaudioprocess = (e) => {
       if (HP.rec !== r || HP.state !== 'listen') return;
       const d = e.inputBuffer.getChannelData(0);
+      // Копия в 16 кГц: распознать на компьютере, если сервер недоступен.
+      if (r.pcmLen < HP_PCM_MAX) {
+        const part = wkDown(d, r.ctx.sampleRate / WK_RATE).subarray(0, HP_PCM_MAX - r.pcmLen);
+        r.pcm.push(part);
+        r.pcmLen += part.length;
+      }
       let sum = 0;
       for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
       const rms = Math.sqrt(sum / d.length);
@@ -256,15 +304,31 @@ async function hpRecDone(r) {
     return;
   }
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  // Распознавание на компьютере: модель имени (25 МБ). Точнее сервер, поэтому она запасная,
+  // если не включено "всегда на компьютере".
+  const pcm = hpPcm(r);
+  const local = !!(pcm && hpSttReady());
+  const offline = !!(S.status && S.status !== 'online');
   let text = '';
   try {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const res = await call(studio.voice.transcribe(id, bytes, 'audio/webm'));
-    text = ((res && res.text) || '').trim();
+    if (local && ((HP.s && HP.s.helperSttLocal) || offline)) text = await hpSttLocal(pcm);
+    else {
+      try {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const res = await call(studio.voice.transcribe(id, bytes, 'audio/webm', local));
+        text = ((res && res.text) || '').trim();
+      } catch (err) {
+        if (!local || err.code === 'bad_audio') throw err;
+        text = await hpSttLocal(pcm);
+      }
+    }
   } catch (err) {
     HP.state = 'idle';
     hpDraw();
-    hpSay(err.code === 'network' || err.code === 'timeout' ? tr('Нет связи с сервером, речь не распознать. Можно написать текстом.') : errText(err.code));
+    if (err.code === 'local_stt') hpSay(tr('Не удалось распознать речь на компьютере. Можно написать текстом.'));
+    else if (err.code === 'helper_vcredist') hpSay(hpErr(err.code));
+    else if (err.code === 'network' || err.code === 'timeout') hpSay(tr('Нет связи с сервером, речь не распознать. В Профиле можно скачать распознавание речи: тогда помощник поймёт и без сервера.'));
+    else hpSay(errText(err.code));
     return;
   }
   HP.state = 'idle';
@@ -274,6 +338,52 @@ async function hpRecDone(r) {
     return;
   }
   hpAsk(text);
+}
+
+const HP_PCM_MAX = 20 * 16000;
+
+function hpPcm(r) {
+  if (!r.pcmLen || r.pcmLen < 0.3 * WK_RATE) return null;
+  const out = new Float32Array(r.pcmLen);
+  let at = 0;
+  for (const part of r.pcm) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+// Чем распознать на компьютере: whisper (точнее, если скачан) или модель имени.
+const WH = { list: null };
+const hpSttReady = () => !!((WH.list && WH.list.installed) || (WK.list && WK.list.installed));
+
+// Подсказка для whisper: имя помощника, чаты и люди, чтобы он писал их правильно.
+function hpSttPrompt() {
+  const names = [String((HP.s && HP.s.helperName) || '').split(',')[0].trim()];
+  if (typeof S !== 'undefined' && S.rooms) {
+    for (const r of S.rooms.values()) if (r.kind !== 'dm') names.push(hpRoomName(r));
+    for (const u of S.users.values()) if (!S.me || u.id !== S.me.id) names.push(u.name);
+  }
+  return names.filter(Boolean).join(', ').slice(0, 280);
+}
+
+async function hpSttLocal(pcm) {
+  if (HP.pop) HP.pop.meta.textContent = tr('Распознаю на компьютере...');
+  try {
+    if (WH.list && WH.list.installed) {
+      try {
+        return String(await call(studio.whisper.recognize(pcm, LANG === 'en' ? 'en' : 'ru', hpSttPrompt())) || '').trim();
+      } catch (err) {
+        // Whisper не запустился: модель имени, если есть. Нет библиотек Visual C++: скажем об этом.
+        if (!(WK.list && WK.list.installed)) throw err;
+      }
+    }
+    return String(await call(studio.listen.recognize(pcm)) || '').trim();
+  } catch (err) {
+    throw Object.assign(new Error('local_stt'), { code: err && err.code === 'helper_vcredist' ? 'helper_vcredist' : 'local_stt' });
+  } finally {
+    if (HP.pop) HP.pop.meta.textContent = '';
+  }
 }
 
 // Ответ: в окошко и вслух, если это включено.
@@ -323,23 +433,33 @@ function hpSystem() {
   const tools = hpInstalledTools();
   const en = LANG === 'en';
   const list = (a, empty) => (a.length ? a.join(', ') : empty);
-  const when = now.toLocaleString(en ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  // Время не здесь, а в просьбе (hpNow): тогда начало подсказки не меняется каждую минуту
+  // и движок не пересчитывает его заново (кэш подсказки).
+  const root = HP.s.helperRoot ? HP.root || { name: HP.s.helperRoot.split(/[\\/]/).pop(), items: [], total: 0 } : null;
+  const writer = hpWriter();
+  const fileRule = !root
+    ? (en ? '- You cannot delete, rename or move files and cannot do anything else on the computer except the tools.' : '- Удалять, переименовывать и перемещать файлы ты не умеешь. Других действий на компьютере, кроме инструментов, тоже нет.')
+    : writer
+      ? (en ? `- You work with files only inside the trusted folder "${root.name}": find, open, read, create, append, edit, rename and move, delete to the Recycle Bin (the user confirms deletion). Outside it you touch nothing. File names are relative to it, e.g. "Notes/ideas.txt".`
+        : `- С файлами работаешь только внутри доверенной папки "${root.name}": находишь, открываешь, читаешь, создаёшь, дописываешь, правишь, переименовываешь и перекладываешь, удаляешь в Корзину (удаление человек подтверждает). За её пределами ничего не трогаешь. Имена файлов считаются от неё, например "Заметки/идеи.txt".`)
+      : (en ? `- In the trusted folder "${root.name}" you can only find and open files. Reading and changing them needs the 4B model (Profile). Nothing else on the computer except the tools.`
+        : `- В доверенной папке "${root.name}" ты только находишь и открываешь файлы. Читать и менять их умеет модель 4B (её выбирают в Профиле). Других действий на компьютере, кроме инструментов, нет.`);
   const lines = en
     ? [
-      'You are the voice helper in the Twenty Words Studio app on the user\'s computer. Now: ' + when + '.',
+      'You are the voice helper in the Twenty Words Studio app on the user\'s computer.',
       'Rules:',
       '- Answer in English, briefly, one or two sentences, no lists or markup: the answer is read aloud.',
       '- If a tool can do what the user asks, call it right away, without asking again.',
       '- Take names of chats, people, programs and tools only from the lists below. If nothing fits, say so.',
-      '- You cannot delete, rename or move files and cannot do anything else on the computer except the tools.',
+      fileRule,
     ]
     : [
-      'Ты голосовой помощник в приложении Twenty Words Studio на компьютере пользователя. Сейчас ' + when + '.',
+      'Ты голосовой помощник в приложении Twenty Words Studio на компьютере пользователя.',
       'Правила:',
       '- Отвечай по-русски, коротко, одно-два предложения, без списков и разметки: ответ читается вслух.',
       '- Если просьбу можно выполнить инструментом, сразу вызывай его, не переспрашивай.',
       '- Названия чатов, людей, программ и инструментов бери только из списков ниже. Если подходящего нет, так и скажи.',
-      '- Удалять, переименовывать и перемещать файлы ты не умеешь. Других действий на компьютере, кроме инструментов, тоже нет.',
+      fileRule,
     ];
   const none = en ? 'none' : 'нет';
   if (perms.nav || perms.send) {
@@ -347,11 +467,37 @@ function hpSystem() {
     lines.push((en ? 'People (private chats): ' : 'Люди (личные чаты): ') + list(people.map((p) => p.name), none) + '.');
   }
   if (perms.nav && tools.length) lines.push((en ? 'Studio tools: ' : 'Инструменты студии: ') + tools.map((t) => t.name).join(', ') + '.');
-  if (perms.apps) lines.push((en ? 'Programs and games: ' : 'Программы и игры: ') + list(HP.apps.filter((a) => !a.missing).map((a) => a.name), en ? 'the list is empty, programs are added in Profile' : 'список пуст, их добавляют в Профиле') + '.');
+  if (perms.apps) {
+    const names = HP.apps.filter((a) => !a.missing).map((a) => a.name);
+    if (names.length > HP_APPS_ENUM) lines.push(en ? 'Programs and games: any installed program by its name.' : 'Программы и игры: любая установленная, по названию.');
+    else lines.push((en ? 'Programs and games: ' : 'Программы и игры: ') + list(names, en ? 'the list is empty, programs are added in Profile' : 'список пуст, их добавляют в Профиле') + '.');
+  }
+  if (perms.nav && typeof PJ !== 'undefined' && PJ.loaded) {
+    const titles = PJ.list.map((x) => x.title).slice(0, 30);
+    if (titles.length) lines.push((en ? 'Studio projects: ' : 'Проекты студии: ') + titles.join(', ') + '.');
+    const cur = hpProjCur();
+    if (cur) {
+      const f = cur.fileList.find((x) => x.id === PJ.sel);
+      const here = S.view === 'projects';
+      lines.push((en ? `${here ? 'Open' : 'Last opened'} project "${cur.title}", files: ` : `${here ? 'Открыт' : 'Последний открытый'} проект "${cur.title}", файлы: `) + cur.fileList.slice(0, 30).map((x) => x.path).join(', ') + '.' +
+        (f ? (en ? ` Selected file: ${f.path}.` : ` Выбран файл: ${f.path}.`) : ''));
+    }
+  }
+  if (root && writer) lines.push(en ? 'A voice note ("make a note...", "write down...") goes to the end of "Notes.txt" in the trusted folder via append_to_file, starting with the date.' : 'Заметку ("запиши заметку...", "запомни, что...") дописывай в конец файла "Заметки.txt" в доверенной папке через append_to_file, в начале строки дата.');
+  if (root && root.items.length) {
+    const top = root.items.map((x) => x.name + (x.dir ? '/' : '')).join(', ') + (root.total > root.items.length ? (en ? ' and more' : ' и другие') : '');
+    lines.push((en ? 'In the trusted folder: ' : 'В доверенной папке: ') + top + '.');
+  }
   lines.push(en
     ? 'Examples: "open the work zone" -> open_chat. "tell Bogdan the call is at eight" -> send_message(chat="Bogdan", text="The call is at eight").'
     : 'Примеры: "открой рабочую зону" -> open_chat(chat="Рабочая зона"). "напиши Богдану, что созвон в восемь" -> send_message(chat="Богдан", text="Созвон в восемь").');
   return lines.join('\n');
+}
+
+// Время для просьбы: дата и час, чтобы помощник знал "сегодня" и "вечером".
+function hpNow() {
+  const en = LANG === 'en';
+  return new Date().toLocaleString(en ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function hpFn(name, description, props, required) {
@@ -369,7 +515,42 @@ function hpTools() {
     const tools = hpInstalledTools();
     if (tools.length) out.push(hpFn('open_tool', 'Open a studio tool (editor) in its own window.', { name: { type: 'string', enum: tools.map((t) => t.name) } }));
   }
+  if (p.nav) {
+    out.push(hpFn('whats_new', 'Read aloud new (unread) messages from all chats, or from one chat. With summary: a short summary of everything written today.', {
+      chat: { type: 'string', description: 'Optional: only this chat or person' },
+      summary: { type: 'boolean', description: 'true: summary of the whole day ("что нового за сегодня", "сводка", "о чём сегодня говорили") instead of reading unread messages one by one' },
+    }, []));
+    out.push(hpFn('read_chat', 'Read aloud the last messages of a chat or a person ("what did Bogdan write", "what is in the work zone").', {
+      chat: chatArg,
+      person: { type: 'string', description: 'Optional: only messages of this person inside a room' },
+      summary: { type: 'boolean', description: 'true: retell the recent conversation briefly ("о чём говорили", "перескажи чат") instead of reading the last messages' },
+    }, ['chat']));
+  }
+  // Таймеры, музыка и громкость: всегда, это ничего не меняет за пределами студии.
+  out.push(hpFn('set_timer', 'Start a timer. When it ends, the helper says so.', {
+    minutes: { type: 'number', description: 'Duration in minutes, may be fractional: 0.5 = 30 seconds' },
+    label: { type: 'string', description: 'Optional: what the timer is for, e.g. "чай"' },
+  }, ['minutes']));
+  out.push(hpFn('set_reminder', 'Remind the user about something at a time (today, or another day within a week).', {
+    text: { type: 'string', description: 'What to remind about, e.g. "позвонить маме"' },
+    time: { type: 'string', description: 'Time "HH:MM" (24h), optionally with date "YYYY-MM-DD HH:MM"' },
+    in_minutes: { type: 'number', description: 'Or: in how many minutes' },
+  }, ['text']));
+  out.push(hpFn('list_timers', 'Tell which timers and reminders are set.', {}, []));
+  out.push(hpFn('cancel_timer', 'Cancel a timer or reminder.', { which: { type: 'string', description: 'Its label or text; "all" cancels everything' } }, []));
+  out.push(hpFn('music', 'Control the studio music player.', {
+    action: { type: 'string', enum: ['play', 'pause', 'next', 'louder', 'quieter', 'source'] },
+    source: { type: 'string', enum: ['studio', 'folder', 'radio', 'ambient'], description: 'For action=source: studio = музыка студии, folder = моя папка, radio = радио, ambient = фоновые звуки' },
+  }, ['action']));
+  out.push(hpFn('system_volume', 'Change the Windows sound volume.', {
+    action: { type: 'string', enum: ['up', 'down', 'mute'] },
+    percent: { type: 'number', description: 'How much, default 10' },
+  }, ['action']));
   if (p.send) {
+    out.push(hpFn('screenshot_to_chat', 'Take a screenshot and send it to a chat or a person. The user sees it and confirms first.', {
+      chat: chatArg,
+      text: { type: 'string', description: 'Optional caption' },
+    }, ['chat']));
     out.push(hpFn('send_message', 'Send a text message to a chat room or a person. The user confirms before it is sent.', {
       chat: chatArg,
       text: { type: 'string', description: 'Message text as the user wants it, in the user\'s language, without the words "напиши" or "send"' },
@@ -377,7 +558,40 @@ function hpTools() {
   }
   if (p.apps) {
     const names = HP.apps.filter((a) => !a.missing).map((a) => a.name);
-    if (names.length) out.push(hpFn('open_app', 'Start a program or game from the user\'s list.', { name: { type: 'string', enum: names } }));
+    if (names.length > HP_APPS_ENUM) out.push(hpFn('open_app', 'Start an installed program or game by its name.', { name: { type: 'string', description: 'Program name as the user said it, e.g. "Steam" or "Блокнот"' } }));
+    else if (names.length) out.push(hpFn('open_app', 'Start a program or game from the user\'s list.', { name: { type: 'string', enum: names } }));
+  }
+  if (p.nav && typeof PJ !== 'undefined') {
+    const projArg = { type: 'string', description: 'Project name from the list. Empty: the open project' };
+    const pfArg = { type: 'string', description: 'File name in the project, e.g. "index.html". Empty: the selected file' };
+    out.push(hpFn('open_project', 'Open a studio project (section Projects), optionally a file in it.', { project: projArg, file: pfArg }, ['project']));
+    out.push(hpFn('run_project', 'Run a studio project in its own window.', { project: projArg }, []));
+    out.push(hpFn('ask_assistant', 'Send a project file to the studio Assistant (big server models) with a question, for big code changes or hard questions.', { project: projArg, file: pfArg, question: { type: 'string' } }, ['question']));
+    if (hpWriter()) {
+      out.push(hpFn('explain_project_file', 'Read a project file to explain it, a function in it, or answer a question about the code.', { project: projArg, file: pfArg, question: { type: 'string', description: 'What to explain, in the user\'s words' } }, ['question']));
+      if (p.projects) out.push(hpFn('edit_project_file', 'Make a small change in a project file. The user sees the changes and confirms.', { project: projArg, file: pfArg, instruction: { type: 'string', description: 'What to change, in the user\'s words' } }, ['instruction']));
+    }
+  }
+  if (HP.s.helperRoot) {
+    const fileArg = { type: 'string', description: 'File or folder name or path inside the trusted folder, e.g. "список покупок" or "Заметки/идеи.txt"' };
+    out.push(hpFn('find_files', 'Find files or folders in the trusted folder by part of the name.', {
+      query: { type: 'string', description: 'Part of the name, e.g. "отчёт" or "скрин"' },
+      newest: { type: 'boolean', description: 'true: newest first' },
+    }, ['query']));
+    out.push(hpFn('open_file', 'Open a file or folder from the trusted folder in its usual program. Empty name opens the trusted folder itself.', { name: fileArg }, []));
+    if (hpWriter()) {
+      out.push(hpFn('read_file', 'Read a text file from the trusted folder to answer about it, retell or explain it.', {
+        name: fileArg,
+        whole: { type: 'boolean', description: 'true: the user wants a summary or retelling of the whole file, even a long one' },
+      }, ['name']));
+      out.push(hpFn('create_file', 'Create a new text file in the trusted folder (txt if no extension).', { name: fileArg, content: { type: 'string', description: 'Full text of the file' } }));
+      out.push(hpFn('append_to_file', 'Add text to the end of a text file in the trusted folder. Creates the file if it does not exist.', { name: fileArg, text: { type: 'string' } }));
+      out.push(hpFn('edit_file', 'Change a text file in the trusted folder as the user asks (fix, rewrite, remove a line, translate...).', { name: fileArg, instruction: { type: 'string', description: 'What to change, in the user\'s words' } }));
+      out.push(hpFn('rename_file', 'Rename a file or folder, or move it into another folder inside the trusted folder.', { name: fileArg, new_name: { type: 'string', description: 'New name, or a path like "Архив/отчёт.txt" to move' } }));
+      out.push(hpFn('make_folder', 'Create a folder inside the trusted folder.', { name: fileArg }));
+      out.push(hpFn('delete_file', 'Delete a file or folder from the trusted folder to the Recycle Bin. The user confirms.', { name: fileArg }));
+      out.push(hpFn('undo_last', 'Undo the last change in the trusted folder.', {}, []));
+    }
   }
   if (p.folders) {
     out.push(hpFn('create_folder', 'Create a new folder. Cannot delete or rename anything.', {
@@ -393,13 +607,14 @@ function hpTools() {
 }
 
 // Что модель прислала текстом: без рассуждений и разметки.
-function hpClean(t) {
+function hpClean(t, max = 600) {
   return String(t || '')
     .replace(/<think>[\s\S]*?<\/think>/g, '')
     .replace(/<\/?tool_call>[\s\S]*/g, '')
     .replace(/[*_#`>]+/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
     .trim()
-    .slice(0, 600);
+    .slice(0, max);
 }
 
 async function hpAsk(text) {
@@ -416,7 +631,22 @@ async function hpAsk(text) {
   p.meta.textContent = '';
   // Короткая память: продолжение разговора в течение двух минут ("а теперь напиши ему...").
   if (Date.now() - HP.lastAt > 120000) HP.history = [];
-  const user = { role: 'user', content: text.slice(0, 1000) };
+  if (HP.s.helperPerms.nav && typeof PJ !== 'undefined' && !PJ.loaded) {
+    try {
+      await pjLoadList();
+    } catch {
+      /* без списка проектов */
+    }
+  }
+  if (HP.s.helperRoot) {
+    try {
+      const l = await hpF(studio.hfiles.list(''));
+      HP.root = { name: HP.s.helperRoot.split(/[\\/]/).pop(), items: l.items.slice(0, 25), total: l.total };
+    } catch {
+      HP.root = null;
+    }
+  } else HP.root = null;
+  const user = { role: 'user', content: text.slice(0, 1000) + '\n(' + (LANG === 'en' ? 'now ' : 'сейчас ') + hpNow() + ')' };
   const messages = [{ role: 'system', content: hpSystem() }, ...HP.history.flat(), user];
   const tools = hpTools();
   const my = ++HP.ctrl;
@@ -437,12 +667,23 @@ async function hpAsk(text) {
   const cur = HP.list && HP.list.models.find((m) => m.id === HP.list.current);
   p.meta.textContent = (cur ? cur.name + ', ' : '') + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + tr(' с');
   const turn = [user];
-  let say = '';
-  if (r.tool_calls.length) {
+  const said = []; // фразы для ответа вслух
+  // До трёх шагов: например, прочитать файл и ответить по нему или прочитать и дописать.
+  // Если инструмент не просит продолжения, говорим готовую фразу без второго вызова модели.
+  for (let step = 0; ; step++) {
+    if (!r.tool_calls.length) {
+      const t = hpClean(r.content);
+      if (t) {
+        said.push(t);
+        turn.push({ role: 'assistant', content: t });
+      } else if (!said.length) said.push(tr('Непонятно, что сделать. Скажите по-другому.'));
+      break;
+    }
     HP.state = 'act';
     hpDraw();
     turn.push({ role: 'assistant', content: r.content || '', tool_calls: r.tool_calls });
-    const said = [];
+    const now = [];
+    let more = false;
     for (const c of r.tool_calls) {
       let args = {};
       try {
@@ -454,18 +695,32 @@ async function hpAsk(text) {
       try {
         res = await hpRun(c.function.name, args);
       } catch (err) {
-        res = { ok: false, say: hpErr(err.code) };
+        res = { ok: false, say: hpErrOf(err) };
       }
-      said.push(res.say);
-      turn.push({ role: 'tool', tool_call_id: c.id, content: (res.ok ? 'OK. ' : 'ERROR. ') + res.say });
+      if (res.say) now.push(res.say);
+      if (res.followup) more = true;
+      turn.push({ role: 'tool', tool_call_id: c.id, content: res.followup || (res.ok ? 'OK. ' : 'ERROR. ') + res.say });
     }
-    say = said.filter(Boolean).join(' ');
-    turn.push({ role: 'assistant', content: say });
-  } else {
-    say = hpClean(r.content) || tr('Непонятно, что сделать. Скажите по-другому.');
-    turn.push({ role: 'assistant', content: say });
+    said.push(...now);
+    if (my !== HP.ctrl) return;
+    if (!more || step >= 2) {
+      if (now.length) turn.push({ role: 'assistant', content: now.join(' ') });
+      break;
+    }
+    HP.state = 'think';
+    hpDraw();
+    try {
+      r = await call(studio.helper.complete([...messages.slice(0, -1), ...turn], tools, 600));
+    } catch (err) {
+      if (my !== HP.ctrl) return;
+      said.push(hpErr(err.code));
+      break;
+    }
+    if (my !== HP.ctrl) return;
   }
-  HP.history = [...HP.history, turn].slice(-3); // три последних обмена целиком
+  const say = said.join(' ');
+  // Три последних обмена. Прочитанные файлы в памяти не держим: только начало.
+  HP.history = [...HP.history, turn.map((m) => (m.role === 'tool' && m.content.length > 300 ? { ...m, content: m.content.slice(0, 300) + '...' } : m))].slice(-3);
   HP.lastAt = Date.now();
   HP.state = 'idle';
   hpDraw();
@@ -555,19 +810,75 @@ async function hpRun(name, a) {
       // Человек видит и может поправить текст перед отправкой.
       const ta = h('textarea', { class: 'hp-edit', rows: '4', maxlength: '4000' });
       ta.value = text;
-      hpFront();
-      const go = await modal({
+      const go = await hpConfirm({
         title: tr('Отправить сообщение?'),
         body: h('div', { class: 'col gap-s' },
           h('p', { text: (f.one.kind === 'dm' ? tr('Кому: ') : tr('Куда: ')) + f.one.name }),
           ta,
           h('p', { class: 'muted small', text: tr('Текст записал помощник, его можно поправить.') })),
         ok: tr('Отправить'),
-      });
+      }, tr('Сообщение. Кому: {0}. Текст: {1}. Отправить?', f.one.name, text.slice(0, 300).replace(/[.!?]+$/, '')));
       const final = ta.value.trim();
       if (!go || !final) return { ok: false, say: tr('Не отправлено.') };
       const sent = await sendWithImages(f.one.id, final, { count: 0, busy: false, clear() {} });
       return sent ? { ok: true, say: tr('Отправлено.') } : { ok: false, say: tr('Не получилось отправить.') };
+    }
+    case 'set_timer': {
+      const min = Number(a.minutes);
+      if (!(min > 0) || min > 24 * 60) return { ok: false, say: tr('Таймер можно поставить от нескольких секунд до суток.') };
+      const t = await hpF(studio.helper.timerAdd('timer', Date.now() + min * 60000, String(a.label || '')));
+      return { ok: true, say: tr('Таймер на {0}{1}.', hpDur(min * 60000, true), t.text ? ', ' + t.text : '') };
+    }
+    case 'set_reminder': {
+      const at = hpWhen(a.time, a.in_minutes);
+      if (!at) return { ok: false, say: tr('Непонятно, когда напомнить. Скажите время, например "в 18:30" или "через час".') };
+      const text = String(a.text || '').trim();
+      if (!text) return { ok: false, say: tr('Непонятно, о чём напомнить.') };
+      await hpF(studio.helper.timerAdd('reminder', at, text));
+      return { ok: true, say: tr('Напомню {0}: {1}.', hpAt(at), text) };
+    }
+    case 'list_timers': {
+      const list = await hpF(studio.helper.timers());
+      if (!list.length) return { ok: true, say: tr('Таймеров и напоминаний нет.') };
+      return { ok: true, say: list.map((t) => (t.kind === 'timer' ? tr('Таймер{0}: ещё {1}', t.text ? ' ' + t.text : '', hpDur(t.at - Date.now())) : tr('Напоминание {0}: {1}', hpAt(t.at), t.text))).join('. ') + '.' };
+    }
+    case 'cancel_timer': {
+      const list = await hpF(studio.helper.timers());
+      if (!list.length) return { ok: true, say: tr('Таймеров и напоминаний нет.') };
+      const w = String(a.which || '').trim();
+      if (/^(all|все|всё)$/i.test(w)) {
+        const n = await hpF(studio.helper.timerCancel('', true));
+        return { ok: true, say: tr('Отменено всё: {0}.', n) };
+      }
+      let t = list.length === 1 ? list[0] : null;
+      if (w) {
+        const f = hpPick(w, list, (x) => [x.text || (x.kind === 'timer' ? tr('таймер') : tr('напоминание'))]);
+        t = f.one || (f.many ? null : t);
+        if (f.many) return { ok: false, say: tr('Подходит несколько: {0}. Какой?', f.many.map((x) => x.text || tr('таймер')).join(', ')) };
+      }
+      if (!t) return { ok: false, say: tr('Какой отменить? Сейчас: {0}.', list.map((x) => x.text || tr('таймер')).join(', ')) };
+      await hpF(studio.helper.timerCancel(t.id, false));
+      return { ok: true, say: t.kind === 'timer' ? tr('Таймер отменён.') : tr('Напоминание "{0}" отменено.', t.text) };
+    }
+    case 'music':
+      return hpMusic(String(a.action || ''), String(a.source || ''));
+    case 'system_volume': {
+      const action = ['up', 'down', 'mute'].includes(a.action) ? a.action : '';
+      if (!action) return { ok: false, say: tr('Непонятно, что сделать со звуком.') };
+      await hpF(studio.helper.volume(action, Math.round((Number(a.percent) || 10) / 2)));
+      return { ok: true, say: action === 'mute' ? tr('Звук выключен или включён обратно.') : action === 'up' ? tr('Громче.') : tr('Тише.') };
+    }
+    case 'screenshot_to_chat': {
+      if (!P.send) return HP_NOT_ALLOWED();
+      return hpScreenshot(String(a.chat || ''), String(a.text || ''));
+    }
+    case 'whats_new': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      return a.summary === true ? hpDaySummary(String(a.chat || '')) : hpWhatsNew(String(a.chat || ''));
+    }
+    case 'read_chat': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      return a.summary === true ? hpChatSummary(String(a.chat || ''), String(a.person || '')) : hpReadChat(String(a.chat || ''), String(a.person || ''));
     }
     case 'open_tool': {
       if (!P.nav) return HP_NOT_ALLOWED();
@@ -581,9 +892,10 @@ async function hpRun(name, a) {
       const f = hpPick(a.name, HP.apps.filter((x) => !x.missing), (x) => [x.name]);
       if (f.many) return { ok: false, say: tr('Подходит несколько: {0}. Какую?', f.many.map((x) => x.name).join(', ')) };
       if (!f.one) return { ok: false, say: tr('"{0}" нет в списке программ помощника.', a.name || '') };
-      hpFront();
-      const go = await modal({ title: tr('Запустить {0}?', f.one.name), body: tr('Помощник запустит программу из вашего списка: {0}', f.one.file), ok: tr('Запустить') });
-      if (!go) return { ok: false, say: tr('Не запускаю.') };
+      if (HP.s.helperAppsAsk) {
+        const go = await hpConfirm({ title: tr('Запустить {0}?', f.one.name), body: f.one.file ? tr('Помощник запустит программу из вашего списка: {0}', f.one.file) : tr('Помощник запустит программу из меню Пуск.'), ok: tr('Запустить') }, tr('Запустить {0}?', f.one.name));
+        if (!go) return { ok: false, say: tr('Не запускаю.') };
+      }
       await call(studio.helper.openApp(f.one.id));
       return { ok: true, say: tr('Запускаю {0}.', f.one.name) };
     }
@@ -606,9 +918,788 @@ async function hpRun(name, a) {
       await call(studio.helper.web({ url }));
       return { ok: true, say: tr('Открываю сайт.') };
     }
+    // ---------- проекты студии ----------
+    case 'open_project': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      const pr = await hpProj(a.project);
+      if (pr.say) return pr;
+      const f = a.file ? hpProjFile(pr.full, a.file) : null;
+      if (a.file && !f) return { ok: false, say: tr('В проекте {0} нет файла "{1}".', pr.full.title, a.file) };
+      openProjectsView({ project: pr.full.id, file: f ? f.id : undefined });
+      return { ok: true, say: f ? tr('Открываю {0} в проекте {1}.', f.path, pr.full.title) : tr('Открываю проект {0}.', pr.full.title) };
+    }
+    case 'run_project': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      const pr = await hpProj(a.project);
+      if (pr.say) return pr;
+      if (!PJ.cur || PJ.cur.id !== pr.full.id || PJ.cur.snap) await selectProject(pr.full.id);
+      if (S.view !== 'projects') setView('projects');
+      await runCurrent();
+      return { ok: true, say: tr('Запускаю {0}.', pr.full.title) };
+    }
+    case 'ask_assistant': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      const pr = await hpProj(a.project);
+      if (pr.say) return pr;
+      const f = hpProjFile(pr.full, a.file);
+      if (!f) return { ok: false, say: tr('Непонятно, какой файл отправить.') };
+      if (!PJ.cur || PJ.cur.id !== pr.full.id || PJ.cur.snap) await selectProject(pr.full.id, f.id);
+      await sendToChat(f);
+      // Вопрос попадает в поле ввода. Отправляет человек сам: это тратит лимит Ассистента.
+      setTimeout(() => {
+        const ta = $('ai-text');
+        if (ta && a.question) {
+          ta.value = String(a.question).slice(0, 2000);
+          ta.dispatchEvent(new Event('input'));
+        }
+      }, 200);
+      return { ok: true, say: tr('Файл {0} у Ассистента, вопрос в поле ввода. Проверьте и отправьте.', f.path) };
+    }
+    case 'explain_project_file': {
+      if (!P.nav) return HP_NOT_ALLOWED();
+      if (!hpWriter()) return { ok: false, say: hpErr('helper_need_4b') };
+      const pr = await hpProj(a.project);
+      if (pr.say) return pr;
+      const f = hpProjFile(pr.full, a.file);
+      if (!f) return { ok: false, say: tr('Непонятно, какой файл объяснить.') };
+      const part = hpCodePart(f.body || '', String(a.question || ''), 6000);
+      return { ok: true, say: '', followup: `Project ${pr.full.title}, file ${f.path}` + (part.cut ? ' (only a part, the file is longer)' : '') + ':\n' + part.text + '\n\n' +
+        (LANG === 'en' ? 'Now answer the user\'s question about this code simply and briefly, 2-4 sentences, no code blocks: the answer is read aloud.' : 'Теперь ответь на вопрос пользователя про этот код просто и коротко, 2-4 предложения, без блоков кода: ответ читается вслух.') };
+    }
+    case 'edit_project_file': {
+      if (!P.projects) return HP_NOT_ALLOWED();
+      if (!hpWriter()) return { ok: false, say: hpErr('helper_need_4b') };
+      return hpEditProjectFile(a);
+    }
+
+    // ---------- доверенная папка ----------
+    case 'find_files': {
+      const list = await hpF(studio.hfiles.find(String(a.query || ''), 'any', '', a.newest === true));
+      if (!list.length) return { ok: false, say: tr('В доверенной папке ничего похожего на "{0}" нет.', a.query || '') };
+      hpFilesToast(list.slice(0, 5));
+      return { ok: true, say: tr('Найдено: {0}.', list.slice(0, 5).map((x) => x.rel).join(', ')) };
+    }
+    case 'open_file': {
+      const r = await hpF(studio.hfiles.open(String(a.name || '')));
+      if (r.how === 'folder') return { ok: true, say: tr('Открываю папку {0}.', r.rel || HP.root?.name || '') };
+      if (r.how === 'shown') return { ok: true, say: tr('{0} показан в Проводнике: такие файлы помощник сам не открывает.', r.rel) };
+      return { ok: true, say: tr('Открываю {0}.', r.rel) };
+    }
+    case 'read_file': {
+      if (a.whole === true) return hpFileSummary(String(a.name || ''));
+      const r = await hpF(studio.hfiles.read(String(a.name || ''), 6000));
+      // Текст уходит модели следующим шагом, она и отвечает.
+      return { ok: true, say: '', followup: (r.cut ? `File ${r.rel} (only the beginning, the file is longer):\n` : `File ${r.rel}:\n`) + r.text + '\n\n' + (LANG === 'en' ? 'Now answer the user\'s request about this file briefly.' : 'Теперь коротко ответь на просьбу пользователя по этому файлу.') };
+    }
+    case 'create_file': {
+      const r = await hpF(studio.hfiles.create(String(a.name || ''), String(a.content || '')));
+      HP.lastChange = 'file';
+      hpUndoToast(tr('Создан {0}', r.rel));
+      return { ok: true, say: tr('Создан файл {0}.', r.rel) };
+    }
+    case 'append_to_file': {
+      const text = String(a.text || '').trim();
+      if (!text) return { ok: false, say: tr('Непонятно, что записать.') };
+      const r = await hpF(studio.hfiles.append(String(a.name || ''), text));
+      HP.lastChange = 'file';
+      hpUndoToast(tr('Изменён {0}', r.rel));
+      return { ok: true, say: r.created ? tr('Создан файл {0}, запись добавлена.', r.rel) : tr('Добавлено в {0}.', r.rel) };
+    }
+    case 'edit_file':
+      return hpEditFile(String(a.name || ''), String(a.instruction || ''));
+    case 'rename_file': {
+      const r = await hpF(studio.hfiles.rename(String(a.name || ''), String(a.new_name || '')));
+      HP.lastChange = 'file';
+      hpUndoToast(tr('{0} теперь {1}', r.from, r.rel));
+      return { ok: true, say: tr('Готово: {0} теперь {1}.', r.from, r.rel) };
+    }
+    case 'make_folder': {
+      const r = await hpF(studio.hfiles.mkdir(String(a.name || '')));
+      return { ok: true, say: r.existed ? tr('Папка {0} уже есть.', r.rel) : tr('Папка {0} создана.', r.rel) };
+    }
+    case 'delete_file': {
+      const w = await hpF(studio.hfiles.what(String(a.name || '')));
+      const go = await hpConfirm({
+        title: tr('Удалить в Корзину?'),
+        body: w.dir ? tr('Папка {0} и всё, что в ней ({1}).', w.rel, w.count) : tr('Файл {0}.', w.rel),
+        ok: tr('Удалить'),
+        danger: true,
+      }, tr('Удалить {0} в Корзину?', w.rel));
+      if (!go) return { ok: false, say: tr('Не удаляю.') };
+      await hpF(studio.hfiles.trash(w.rel));
+      return { ok: true, say: tr('{0} в Корзине.', w.rel) };
+    }
+    case 'undo_last': {
+      if (HP.lastChange === 'proj' && HP.projUndo.length) return hpProjUndo();
+      const r = await hpF(studio.hfiles.undo());
+      if (r.kind === 'create') return { ok: true, say: tr('Отменено: {0} убран в Корзину.', r.rel) };
+      if (r.kind === 'edit') return { ok: true, say: tr('Отменено: {0} снова в прежнем виде.', r.rel) };
+      return { ok: true, say: tr('Отменено: {0} на прежнем месте.', r.rel) };
+    }
     default:
       return { ok: false, say: tr('Этого я не умею.') };
   }
+}
+
+// Правка файла: модель отдельным запросом переписывает его целиком по просьбе человека.
+// Старая версия сохраняется, отменить можно кнопкой или словами "отмени".
+async function hpEditFile(name, instruction) {
+  if (!instruction.trim()) return { ok: false, say: tr('Непонятно, что поменять.') };
+  const f = await hpF(studio.hfiles.read(name, 8000));
+  if (f.cut) return { ok: false, say: tr('{0} слишком большой, чтобы переписать целиком. Можно дописать в конец.', f.rel) };
+  const en = LANG === 'en';
+  const sys = en
+    ? 'You edit text files. You get a file and an instruction. Output the complete new text of the file with the change made. Change only what the instruction asks, keep everything else exactly. No explanations, no quotes, no ``` around it.'
+    : 'Ты редактор текстовых файлов. Тебе дают файл и указание. Выведи полный новый текст файла с внесённой правкой. Меняй только то, что просят, остальное оставь как есть. Без пояснений, без кавычек и без ``` вокруг.';
+  const r = await call(studio.helper.complete([
+    { role: 'system', content: sys },
+    { role: 'user', content: (en ? 'Instruction: ' : 'Указание: ') + instruction.slice(0, 1000) + '\n\n' + (en ? 'File ' : 'Файл ') + f.rel + ':\n' + f.text },
+  ], [], 3000));
+  let out = String(r.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  const fence = out.match(/^\s*```[^\n]*\n([\s\S]*?)\n?```\s*$/);
+  if (fence) out = fence[1];
+  out = out.replace(/^\n+/, '');
+  if (!out.trim()) return { ok: false, say: tr('Модель не прислала новый текст. Попробуйте сказать по-другому.') };
+  if (f.text.endsWith('\n') && !out.endsWith('\n')) out += '\n';
+  if (out === f.text) return { ok: true, say: tr('В {0} ничего не поменялось.', f.rel) };
+  // Подозрительно короткий ответ: модель могла потерять часть файла.
+  if (out.length < f.text.length * 0.5 && f.text.length > 400 && !/удал|убер|сократ|короч|delete|remove|shorten/i.test(instruction)) {
+    hpFront();
+    const go = await modal({ title: tr('Сохранить правку?'), body: tr('Новая версия {0} заметно короче старой ({1} вместо {2} знаков). Возможно, модель что-то потеряла.', f.rel, out.length, f.text.length), ok: tr('Сохранить') });
+    if (!go) return { ok: false, say: tr('Правку не сохраняю.') };
+  }
+  await hpF(studio.hfiles.replace(f.rel, out));
+  HP.lastChange = 'file';
+  const a = new Set(f.text.split('\n'));
+  const b = new Set(out.split('\n'));
+  const plus = [...b].filter((x) => !a.has(x)).length;
+  const minus = [...a].filter((x) => !b.has(x)).length;
+  hpUndoToast(tr('Изменён {0}: строк +{1} -{2}', f.rel, plus, minus));
+  return { ok: true, say: tr('Готово, {0} изменён.', f.rel) };
+}
+
+// ---------- таймеры, музыка, снимок экрана ----------
+
+// "5 минут", "1 час 20 минут", "30 секунд" для ответа вслух, словами: голос читает их лучше
+// сокращений. acc: винительный падеж ("таймер на 1 минуту"), иначе именительный ("ещё 1 минута").
+function hpPlural(n, one, few, many) {
+  const a = n % 10;
+  const b = n % 100;
+  return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many);
+}
+function hpDur(ms, acc) {
+  const sec = Math.max(1, Math.round(ms / 1000));
+  const en = LANG === 'en';
+  const S_ = (n) => (en ? n + (n === 1 ? ' second' : ' seconds') : hpPlural(n, acc ? 'секунду' : 'секунда', 'секунды', 'секунд'));
+  const M_ = (n) => (en ? n + (n === 1 ? ' minute' : ' minutes') : hpPlural(n, acc ? 'минуту' : 'минута', 'минуты', 'минут'));
+  const H_ = (n) => (en ? n + (n === 1 ? ' hour' : ' hours') : hpPlural(n, 'час', 'часа', 'часов'));
+  if (sec < 60) return S_(sec);
+  const min = Math.round(sec / 60);
+  if (min < 60) return M_(min);
+  const hh = Math.floor(min / 60);
+  const mm = min % 60;
+  return mm ? H_(hh) + ' ' + M_(mm) : H_(hh);
+}
+
+// Время напоминания вслух: "в 18:30", "завтра в 9:00", "10 декабря в 12:00".
+function hpAt(at) {
+  const d = new Date(at);
+  const now = new Date();
+  const hm = d.toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  if (diff === 0) return tr('в {0}', hm);
+  if (diff === 1) return tr('завтра в {0}', hm);
+  return tr('{0} в {1}', d.toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long' }), hm);
+}
+
+// Когда напомнить: "HH:MM" (сегодня, а если прошло, завтра), "YYYY-MM-DD HH:MM" или через N минут.
+function hpWhen(time, inMinutes) {
+  const n = Number(inMinutes);
+  if (n > 0) return Date.now() + n * 60000;
+  const m = String(time || '').trim().match(/^(?:(\d{4})-(\d{2})-(\d{2})[ T])?(\d{1,2})[:.](\d{2})$/);
+  if (!m) return 0;
+  const now = new Date();
+  const d = m[1] ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[4], +m[5]);
+  if (!m[1] && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  const at = d.getTime();
+  return at > Date.now() && at < Date.now() + 7 * 86400000 ? at : 0;
+}
+
+// Таймер сработал (из src/main/helper-timers.js): звук, уведомление и голос.
+studio.helper.onTimer((t) => {
+  for (let i = 0; i < 3; i++) setTimeout(() => hpBeep(i % 2 === 0), i * 260);
+  const text = t.kind === 'timer'
+    ? (t.text ? tr('Таймер "{0}": время вышло.', t.text) : tr('Таймер: время вышло.'))
+    : t.missed ? tr('Пропущенное напоминание ({0}): {1}', new Date(t.at).toLocaleString(LANG === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), t.text) : tr('Напоминание: {0}', t.text);
+  HP.background = !document.hasFocus();
+  hpSay(text);
+});
+studio.helper.timers(); // запускает таймеры: окно готово их слушать
+
+async function hpMusic(action, source) {
+  if (typeof PL === 'undefined' || !PL.s) return { ok: false, say: tr('Плеер ещё не готов.') };
+  if (action === 'play') {
+    await playMusic();
+    return { ok: true, say: tr('Включаю музыку.') };
+  }
+  if (action === 'pause') {
+    stopMusic();
+    return { ok: true, say: tr('Музыка на паузе.') };
+  }
+  if (action === 'next') {
+    await nextTrack(true);
+    return { ok: true, say: PL.cur && PL.cur.title ? tr('Дальше: {0}.', PL.cur.title) : tr('Следующий трек.') };
+  }
+  if (action === 'louder' || action === 'quieter') {
+    const v = Math.max(0, Math.min(1, Math.round(((PL.s.musicVolume || 0.5) + (action === 'louder' ? 0.15 : -0.15)) * 100) / 100));
+    onMusicSettings(await call(studio.settings.set({ musicVolume: v })));
+    return { ok: true, say: tr('Громкость музыки {0}%.', Math.round(v * 100)) };
+  }
+  if (action === 'source' && ['studio', 'folder', 'radio', 'ambient'].includes(source)) {
+    await setSource(source);
+    if (!PL.playing) await playMusic();
+    const names = { studio: tr('музыка студии'), folder: tr('ваша папка'), radio: tr('радио'), ambient: tr('фоновые звуки') };
+    return { ok: true, say: tr('Играет: {0}.', names[source]) };
+  }
+  return { ok: false, say: tr('Непонятно, что сделать с музыкой.') };
+}
+
+// Снимок экрана в чат: сначала окно с картинкой, подписью и кнопкой "Отправить".
+async function hpScreenshot(chat, caption) {
+  const f = hpFindChat(chat);
+  if (!f.one) return hpChatMiss(chat, f);
+  if (typeof imagesAllowedIn === 'function' && !imagesAllowedIn(f.one.id)) return { ok: false, say: tr('В общих чатах картинок нет. Отправьте в личку или подчат.') };
+  // Окошко помощника не должно попасть на снимок.
+  const pop = HP.pop && !HP.pop.el.hidden ? HP.pop.el : null;
+  if (pop) pop.style.visibility = 'hidden';
+  let url;
+  try {
+    await new Promise((r) => setTimeout(r, 120));
+    url = await call(studio.helper.screenshot());
+  } finally {
+    if (pop) pop.style.visibility = '';
+  }
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const img = await chatWebP(new Blob([bytes], { type: 'image/jpeg' }));
+  const ta = h('textarea', { class: 'hp-edit', rows: '2', maxlength: '2000', placeholder: tr('Подпись (можно пусто)') });
+  ta.value = caption.trim();
+  const go = await hpConfirm({
+    title: tr('Отправить снимок экрана?'),
+    body: h('div', { class: 'col gap-s' },
+      h('p', { text: (f.one.kind === 'dm' ? tr('Кому: ') : tr('Куда: ')) + f.one.name }),
+      h('img', { class: 'hp-shot', src: img.url, alt: '' }),
+      ta),
+    ok: tr('Отправить'),
+    wide: true,
+  }, tr('Снимок экрана. Кому: {0}. Отправить?', f.one.name));
+  if (!go) return { ok: false, say: tr('Не отправлено.') };
+  const att = {
+    count: 1,
+    busy: false,
+    upload: async (room) => [(await call(studio.chatImages.upload(room, img.b64, img.w, img.h))).id],
+    clear() {},
+  };
+  const sent = await sendWithImages(f.one.id, ta.value.trim(), att);
+  return sent ? { ok: true, say: tr('Снимок отправлен.') } : { ok: false, say: tr('Не получилось отправить.') };
+}
+
+// ---------- подтверждение голосом ----------
+
+// Окно подтверждения. Если помощник слушает имя (распознавание на компьютере), вопрос
+// читается вслух, и можно ответить "да" или "нет", не трогая мышь.
+async function hpConfirm(opts, spoken) {
+  hpFront();
+  const voice = typeof WK !== 'undefined' && WK.on && WK.ready;
+  if (voice) {
+    WK.confirm = true;
+    if (spoken && HP.s && HP.s.helperSpeak && typeof sayQueue === 'function') {
+      sayStop();
+      sayQueue('helper', spoken + ' ' + tr('Да или нет?'));
+    }
+  }
+  try {
+    return await modal(opts);
+  } finally {
+    if (voice) WK.confirm = false;
+  }
+}
+
+const HP_YES = /^(да|ага|угу|давай|конечно|верно|точно|подтверждаю|отправ|запуска|удаля|сохраня|yes|yeah|yep|sure|ok|okay|окей|send|go)/;
+const HP_NO = /^(нет|не надо|не нужно|отмен|стоп|не отправ|не запуска|не удаля|no|nope|cancel|stop)/;
+
+// Ответ на открытое окно подтверждения. true: ответ понят.
+function hpVoiceAnswer(text) {
+  const t = hpNorm(text).replace(/^(помощник|эй|ну)\s+/, '');
+  if (HP_NO.test(t)) {
+    $('modal-cancel').click();
+    return true;
+  }
+  if (HP_YES.test(t)) {
+    $('modal-ok').click();
+    return true;
+  }
+  return false;
+}
+
+// ---------- чаты вслух ----------
+
+// Сообщение для чтения вслух: без ссылок, кодов эмодзи и разметки.
+function hpMsgText(m) {
+  let t = m.text || '';
+  t = t.replace(/https?:\/\/\S+/g, tr('ссылка')).replace(/:[a-z0-9_-]{2,30}:/gi, '').replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim();
+  if (m.sticker) t = t || tr('стикер');
+  if (m.voice) t = m.voice.text ? tr('голосовое: ') + m.voice.text : tr('голосовое сообщение');
+  if (!t && m.images && m.images.length) t = tr('картинка');
+  return t.length > 300 ? t.slice(0, 300) + '...' : t;
+}
+
+// Фразы подряд: у каждой своя точка, вопрос остаётся вопросом.
+const hpJoin = (lines) => lines.map((x) => x.trim()).filter(Boolean).map((x) => (/[.!?]$/.test(x) ? x : x + '.')).join(' ');
+
+const hpWho = (id) => (S.users.get(id) || {}).name || tr('кто-то');
+
+function hpRoomName(r) {
+  if (r.kind === 'dm') return hpWho(r.peer);
+  return r.kind === 'public' ? tr(r.title || '') : r.title || '';
+}
+
+// Последние сообщения комнаты: из памяти, если они свежие, иначе с сервера.
+async function hpRoomMsgs(id) {
+  let list = S.msgs.get(id);
+  if (!list || S.stale.has(id)) {
+    try {
+      const r = await call(studio.api.messages(id));
+      list = new Map(r.messages.map((m) => [m.id, m]));
+    } catch {
+      /* нет связи: что есть в памяти */
+    }
+  }
+  return [...(list || new Map()).values()].sort((a, b) => a.id - b.id);
+}
+
+function hpMarkRead(r, msgs) {
+  if (!msgs.length) return;
+  r.unread = 0;
+  r.mentions = 0;
+  studio.chat.send({ t: 'read', room: r.id, id: msgs[msgs.length - 1].id });
+  if (typeof renderSide === 'function') renderSide();
+}
+
+// "Что нового": непрочитанное по чатам, сначала личные. Прочитанное вслух отмечается прочитанным.
+async function hpWhatsNew(chat) {
+  let rooms = [...S.rooms.values()].filter((r) => r.unread > 0);
+  if (chat) {
+    const f = hpFindChat(chat);
+    if (!f.one) return hpChatMiss(chat, f);
+    rooms = rooms.filter((r) => r.id === f.one.id);
+    if (!rooms.length) return { ok: true, say: tr('{0}: нового нет.', f.one.name) };
+  }
+  if (!rooms.length) return { ok: true, say: tr('Новых сообщений нет.') };
+  rooms.sort((a, b) => (b.kind === 'dm') - (a.kind === 'dm') || b.unread - a.unread);
+  const parts = [];
+  let budget = 900; // столько знаков читаем за раз, остальное только числом
+  const rest = [];
+  for (const r of rooms) {
+    if (budget <= 0) {
+      rest.push(r);
+      continue;
+    }
+    const msgs = (await hpRoomMsgs(r.id)).filter((m) => m.user !== S.me.id).slice(-Math.min(r.unread, 5));
+    const lines = msgs.map((m) => (r.kind === 'dm' ? '' : hpWho(m.user) + ': ') + hpMsgText(m)).filter((x) => x.trim());
+    const head = r.kind === 'dm' ? tr('{0} в личке', hpRoomName(r)) : tr('Чат {0}', hpRoomName(r));
+    const more = r.unread > msgs.length ? tr(' (последние {0} из {1})', msgs.length, r.unread) : '';
+    const text = head + more + ': ' + hpJoin(lines);
+    parts.push(text);
+    budget -= text.length;
+    hpMarkRead(r, msgs);
+  }
+  if (rest.length) parts.push(tr('Ещё есть новое: {0}.', rest.map(hpRoomName).join(', ')));
+  return { ok: true, say: parts.join(' ') };
+}
+
+// "Что написал Богдан": личный чат с человеком, или его сообщения в комнате, или просто
+// последние сообщения комнаты.
+async function hpReadChat(chat, person) {
+  const f = hpFindChat(chat);
+  if (!f.one) return hpChatMiss(chat, f);
+  const r = S.rooms.get(f.one.id) || { id: f.one.id, kind: f.one.kind, peer: null };
+  let msgs = await hpRoomMsgs(f.one.id);
+  let who = null;
+  if (person) {
+    const p = hpPick(person, [...S.users.values()], (u) => [u.name, u.login || '']);
+    if (!p.one) return { ok: false, say: tr('Непонятно, чьи сообщения прочитать.') };
+    who = p.one;
+    msgs = msgs.filter((m) => m.user === who.id);
+  } else if (f.one.kind === 'dm') {
+    msgs = msgs.filter((m) => m.user !== S.me.id);
+  }
+  msgs = msgs.slice(-3);
+  if (!msgs.length) return { ok: true, say: who ? tr('{0}, чат {1}: сообщений нет.', who.name, f.one.name) : tr('{0}: сообщений нет.', f.one.name) };
+  const lines = msgs.map((m) => (f.one.kind === 'dm' || who ? '' : hpWho(m.user) + ': ') + hpMsgText(m));
+  const head = f.one.kind === 'dm' ? tr('{0} пишет', f.one.name) : who ? tr('{0}, чат {1}', who.name, f.one.name) : tr('Чат {0}', f.one.name);
+  if (S.rooms.has(r.id) && r.unread) hpMarkRead(r, msgs);
+  return { ok: true, say: head + ': ' + hpJoin(lines) };
+}
+
+// ---------- сводки ----------
+
+// Сколько текста отдать модели за раз: у 2B контекст меньше. Инструменты в этот вызов
+// не идут, поэтому места больше, чем в обычном разговоре.
+const hpSumBudget = () => (hpWriter() ? 11000 : 8000);
+
+// Отдельный вызов модели без инструментов: пересказать текст по заданию.
+async function hpSummarize(task, text, tokens = 350) {
+  HP.state = 'think';
+  hpDraw();
+  const sys = LANG === 'en'
+    ? 'You write short summaries that are read aloud. Plain sentences, no lists, no markup, no headings. Keep people\'s names as written. Do not invent anything that is not in the text.'
+    : 'Ты пишешь короткие пересказы, их читают вслух. Обычные предложения, без списков, разметки и заголовков. Имена людей пиши как в тексте. Не придумывай того, чего в тексте нет.';
+  const r = await call(studio.helper.complete([{ role: 'system', content: sys }, { role: 'user', content: task + '\n\n' + text }], [], tokens));
+  HP.state = 'act';
+  hpDraw();
+  return hpClean(r.content, 1500);
+}
+
+// Строки переписки для модели: с конца, пока помещаются.
+function hpChatLines(items, budget) {
+  const out = [];
+  let left = budget;
+  for (let i = items.length - 1; i >= 0 && left > 0; i--) {
+    const line = items[i];
+    if (!line) continue;
+    out.unshift(line);
+    left -= line.length + 1;
+  }
+  return { text: out.join('\n'), cut: out.length < items.filter(Boolean).length };
+}
+
+function hpDay0() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+const hpClock = (ts) => new Date(ts).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+// "Что нового за сегодня": сводка всей сегодняшней переписки. Прочитанным ничего не отмечается:
+// это пересказ, а не сами сообщения.
+async function hpDaySummary(chat) {
+  const day0 = hpDay0();
+  let rooms = [...S.rooms.values()];
+  if (chat) {
+    const f = hpFindChat(chat);
+    if (!f.one) return hpChatMiss(chat, f);
+    rooms = [S.rooms.get(f.one.id) || { id: f.one.id, kind: f.one.kind, title: f.one.name }];
+  } else {
+    const lastTs = (r) => (r.last && r.last.ts) || 0;
+    rooms = rooms.filter((r) => lastTs(r) >= day0 || r.unread > 0 || S.msgs.has(r.id)).sort((a, b) => lastTs(b) - lastTs(a)).slice(0, 12);
+  }
+  const lines = [];
+  const active = [];
+  for (const r of rooms) {
+    const msgs = (await hpRoomMsgs(r.id)).filter((m) => m.ts >= day0 && !m.deleted);
+    if (!msgs.length) continue;
+    const name = hpRoomName(r);
+    active.push(name);
+    lines.push(...msgs.map((m) => {
+      const t = hpMsgText(m);
+      return t ? `[${name}, ${hpClock(m.ts)}] ${m.user === S.me.id ? tr('Я') : hpWho(m.user)}: ${t}` : '';
+    }));
+  }
+  const proj = hpProjToday(day0);
+  if (!lines.length) {
+    const quiet = chat ? tr('{0}: сегодня сообщений нет.', hpRoomName(rooms[0]) || chat) : tr('Сегодня в чатах тихо.');
+    return { ok: true, say: proj ? quiet + ' ' + proj : quiet };
+  }
+  const part = hpChatLines(lines, hpSumBudget());
+  const me = (S.users.get(S.me.id) || {}).name || '';
+  const task = (LANG === 'en'
+    ? `Summarize today's team chat in 3-6 sentences: who wrote about what, what was decided, what is asked of the user${me ? ' (' + me + ', shown as "Я")' : ''}. Mention the chat names. Answer in English.`
+    : `Сделай сводку сегодняшней переписки команды в 3-6 предложениях: кто о чём писал, что решили, что просят у пользователя${me ? ' (' + me + ', в тексте "Я")' : ''}. Называй чаты.`) +
+    (part.cut ? (LANG === 'en' ? ' Only the latest messages are given.' : ' Даны только последние сообщения.') : '');
+  const sum = await hpSummarize(task, part.text);
+  return { ok: true, say: [sum || tr('Не получилось пересказать.'), proj].filter(Boolean).join(' ') };
+}
+
+// Проекты, которые менялись сегодня: только названия, без модели.
+function hpProjToday(day0) {
+  if (typeof PJ === 'undefined' || !PJ.loaded || !Array.isArray(PJ.list)) return '';
+  const ms = (v) => (typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v || '') || 0);
+  const list = PJ.list.filter((x) => x.kind !== 'drafts' && ms(x.updated) >= day0).map((x) => x.title).slice(0, 5);
+  return list.length ? tr('Сегодня менялись проекты: {0}.', list.join(', ')) : '';
+}
+
+// "О чём говорили в рабочей зоне": пересказ последних сообщений чата.
+async function hpChatSummary(chat, person) {
+  const f = hpFindChat(chat);
+  if (!f.one) return hpChatMiss(chat, f);
+  let msgs = (await hpRoomMsgs(f.one.id)).filter((m) => !m.deleted);
+  let who = null;
+  if (person) {
+    const p = hpPick(person, [...S.users.values()], (u) => [u.name, u.login || '']);
+    if (!p.one) return { ok: false, say: tr('Непонятно, чьи сообщения пересказать.') };
+    who = p.one;
+    msgs = msgs.filter((m) => m.user === who.id);
+  }
+  msgs = msgs.slice(-80);
+  if (!msgs.length) return { ok: true, say: tr('{0}: сообщений нет.', f.one.name) };
+  const day0 = hpDay0();
+  const lines = msgs.map((m) => {
+    const t = hpMsgText(m);
+    const when = m.ts >= day0 ? hpClock(m.ts) : new Date(m.ts).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short' }) + ' ' + hpClock(m.ts);
+    return t ? `[${when}] ${m.user === S.me.id ? tr('Я') : hpWho(m.user)}: ${t}` : '';
+  });
+  const part = hpChatLines(lines, hpSumBudget());
+  const task = LANG === 'en'
+    ? `Retell this ${f.one.kind === 'dm' ? 'private chat with ' + f.one.name : 'chat "' + f.one.name + '"'}${who ? ' (only messages by ' + who.name + ')' : ''} in 2-5 sentences: what it is about, what was decided, what is still open. Answer in English.`
+    : `Перескажи ${f.one.kind === 'dm' ? 'личную переписку с ' + f.one.name : 'чат "' + f.one.name + '"'}${who ? ' (здесь только сообщения, автор: ' + who.name + ')' : ''} в 2-5 предложениях: о чём речь, что решили, что осталось открытым.`;
+  const sum = await hpSummarize(task, part.text);
+  return { ok: true, say: sum || tr('Не получилось пересказать.') };
+}
+
+// Пересказ длинного файла из доверенной папки (только 4B): по частям, потом общий итог.
+// До 40 000 знаков, это около пяти частей и минуты-двух работы на процессоре.
+async function hpFileSummary(name) {
+  const r = await hpF(studio.hfiles.read(name, 40000));
+  const size = hpSumBudget();
+  const en = LANG === 'en';
+  if (r.text.length <= size) {
+    const sum = await hpSummarize(en ? `Retell the file ${r.rel} in 3-6 sentences: what it is and the main points. Answer in English.` : `Перескажи файл ${r.rel} в 3-6 предложениях: что это и главное в нём.`, r.text, 450);
+    return { ok: true, say: sum || tr('Не получилось пересказать.') };
+  }
+  // Режем по абзацам, чтобы части не обрывались на середине фразы.
+  const parts = [];
+  let rest = r.text;
+  while (rest.length) {
+    let end = Math.min(rest.length, size);
+    if (end < rest.length) {
+      const br = rest.lastIndexOf('\n', end);
+      if (br > size * 0.6) end = br + 1;
+    }
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(end);
+  }
+  const notes = [];
+  const p = HP.pop;
+  for (let i = 0; i < parts.length; i++) {
+    if (p) p.meta.textContent = tr('Читаю часть {0} из {1}...', i + 1, parts.length);
+    const note = await hpSummarize(en ? `Part ${i + 1} of ${parts.length} of the file ${r.rel}. Write down its main points in 2-4 sentences. Answer in English.` : `Часть ${i + 1} из ${parts.length} файла ${r.rel}. Запиши главное из неё в 2-4 предложениях.`, parts[i], 250);
+    if (note) notes.push(note);
+  }
+  if (p) p.meta.textContent = '';
+  if (!notes.length) return { ok: true, say: tr('Не получилось пересказать.') };
+  const sum = await hpSummarize(en ? `These are notes on the parts of the file ${r.rel}, in order. Retell the whole file in 4-7 sentences.${r.cut ? ' The file is longer, only its beginning was read.' : ''} Answer in English.` : `Это заметки по частям файла ${r.rel} по порядку. Перескажи весь файл в 4-7 предложениях.${r.cut ? ' Файл длиннее, прочитано только начало.' : ''}`, notes.join('\n\n'), 500);
+  const tail = r.cut ? ' ' + tr('Это пересказ начала: файл длиннее 40 тысяч знаков.') : '';
+  return { ok: true, say: (sum || notes.join(' ')) + tail };
+}
+
+// ---------- проекты: поиск, правка, отмена ----------
+
+// Открытый в разделе проект (не снимок).
+function hpProjCur() {
+  return typeof PJ !== 'undefined' && PJ.cur && !PJ.cur.snap ? PJ.cur : null;
+}
+
+// Проект по названию, пустое название: открытый. Ответ { full } или { ok: false, say }.
+async function hpProj(name) {
+  if (!PJ.loaded) await pjLoadList();
+  let id = 0;
+  if (!String(name || '').trim()) {
+    const cur = hpProjCur();
+    if (!cur) return { ok: false, say: tr('Какой проект? Скажите название.') };
+    id = cur.id;
+  } else {
+    const f = hpPick(name, PJ.list, (x) => [x.title]);
+    if (f.many) return { ok: false, say: tr('Подходит несколько: {0}. Какой?', f.many.map((x) => x.title).join(', ')) };
+    if (!f.one) return { ok: false, say: tr('Проекта "{0}" нет.', name) };
+    id = f.one.id;
+  }
+  // Свежая версия, если проект открыт и в нём есть несохранённый текст.
+  if (hpProjCur() && hpProjCur().id === id) await flushDraft();
+  return { full: hpProjCur() && hpProjCur().id === id ? hpProjCur() : await pjFull(id, true) };
+}
+
+// Файл проекта: по имени (с расширением и без), иначе выбранный, иначе index.html или единственный.
+function hpProjFile(p, name) {
+  const list = p.fileList || [];
+  if (String(name || '').trim()) {
+    const want = String(name).trim().toLowerCase();
+    const exact = list.find((f) => f.path.toLowerCase() === want || f.path.toLowerCase().split('/').pop() === want);
+    if (exact) return exact;
+    const r = hpPick(name, list, (f) => [f.path, f.path.replace(/\.[a-z0-9]+$/i, ''), f.path.split('/').pop().replace(/\.[a-z0-9]+$/i, '')]);
+    return r.one || null;
+  }
+  if (hpProjCur() && hpProjCur().id === p.id) {
+    const sel = list.find((f) => f.id === PJ.sel);
+    if (sel) return sel;
+  }
+  return list.find((f) => /(^|\/)index\.html$/i.test(f.path)) || (list.length === 1 ? list[0] : null);
+}
+
+// Кусок кода для маленькой модели: файл целиком или окрестность того, о чём спросили
+// (имя функции или переменной из вопроса).
+function hpCodePart(body, question, max) {
+  if (body.length <= max) return { text: body, cut: false };
+  const words = (question.match(/[A-Za-z_$][\w$]{2,}/g) || []).filter((w) => body.includes(w));
+  let at = 0;
+  for (const w of words) {
+    const re = new RegExp('(function\\s+|const\\s+|let\\s+|var\\s+|class\\s+|def\\s+|id=["\']|\\.)' + w.replace(/[$]/g, '\\$&') + '\\b');
+    const m = re.exec(body);
+    at = m ? m.index : body.indexOf(w);
+    if (at >= 0) break;
+  }
+  const from = Math.max(0, body.lastIndexOf('\n', Math.max(0, at - Math.floor(max / 4))) + 1);
+  return { text: body.slice(from, from + max), cut: true };
+}
+
+// Построчная разница для окна подтверждения: [['=', строка], ['+', строка], ['-', строка]].
+function hpDiff(a, b) {
+  const A = a.split('\n');
+  const B = b.split('\n');
+  // Общее начало и конец отрезаем, середину сравниваем LCS (файлы до 8000 знаков, это быстро).
+  let s0 = 0;
+  while (s0 < A.length && s0 < B.length && A[s0] === B[s0]) s0++;
+  let e0 = 0;
+  while (e0 < A.length - s0 && e0 < B.length - s0 && A[A.length - 1 - e0] === B[B.length - 1 - e0]) e0++;
+  const a2 = A.slice(s0, A.length - e0);
+  const b2 = B.slice(s0, B.length - e0);
+  const n = a2.length;
+  const m = b2.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a2[i] === b2[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = A.slice(0, s0).map((x) => ['=', x]);
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a2[i] === b2[j]) {
+      out.push(['=', a2[i++]]);
+      j++;
+    } else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) out.push(['+', b2[j++]]);
+    else out.push(['-', a2[i++]]);
+  }
+  return out.concat(A.slice(A.length - e0).map((x) => ['=', x]));
+}
+
+// Изменения с тремя строками вокруг, остальное свёрнуто.
+function hpDiffView(d) {
+  const box = h('div', { class: 'hp-diff' });
+  const near = d.map((x, k) => x[0] !== '=' || d.slice(Math.max(0, k - 3), k + 4).some((y) => y[0] !== '='));
+  let gap = false;
+  d.forEach((x, k) => {
+    if (!near[k]) {
+      if (!gap) box.append(h('div', { class: 'hp-diff-gap', text: '...' }));
+      gap = true;
+      return;
+    }
+    gap = false;
+    box.append(h('div', { class: 'hp-diff-line' + (x[0] === '+' ? ' is-add' : x[0] === '-' ? ' is-del' : ''), text: (x[0] === '=' ? '  ' : x[0] + ' ') + x[1] }));
+  });
+  return box;
+}
+
+async function hpEditProjectFile(a) {
+  const pr = await hpProj(a.project);
+  if (pr.say) return pr;
+  const p = pr.full;
+  if (p.kind === 'snap' || p.snap) return { ok: false, say: tr('Снимок проекта менять нельзя.') };
+  const f = hpProjFile(p, a.file);
+  if (!f) return { ok: false, say: tr('Непонятно, какой файл поправить.') };
+  const instruction = String(a.instruction || '').trim();
+  if (!instruction) return { ok: false, say: tr('Непонятно, что поменять.') };
+  const old = f.body || '';
+  if (old.length > 8000) return { ok: false, say: tr('{0} слишком большой для правки здесь. Скажите "спроси Ассистента", он справится с большими файлами.', f.path) };
+  const en = LANG === 'en';
+  const sys = en
+    ? 'You edit code and text files. You get a file and an instruction. Output the complete new text of the file with the change made. Change only what the instruction asks, keep everything else exactly, including formatting. No explanations, no ``` around it.'
+    : 'Ты правишь файлы с кодом и текстом. Тебе дают файл и указание. Выведи полный новый текст файла с внесённой правкой. Меняй только то, что просят, остальное оставь в точности, включая отступы. Без пояснений и без ``` вокруг.';
+  const r = await call(studio.helper.complete([
+    { role: 'system', content: sys },
+    { role: 'user', content: (en ? 'Instruction: ' : 'Указание: ') + instruction.slice(0, 1000) + '\n\n' + (en ? 'File ' : 'Файл ') + f.path + ':\n' + old },
+  ], [], 3000));
+  let out = String(r.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  const fence = out.match(/^\s*```[^\n]*\n([\s\S]*?)\n?```\s*$/);
+  if (fence) out = fence[1];
+  out = out.replace(/^\n+/, '');
+  if (!out.trim()) return { ok: false, say: tr('Модель не прислала новый текст. Попробуйте сказать по-другому.') };
+  if (old.endsWith('\n') && !out.endsWith('\n')) out += '\n';
+  if (out === old) return { ok: true, say: tr('В {0} ничего не поменялось.', f.path) };
+  const d = hpDiff(old, out);
+  const plus = d.filter((x) => x[0] === '+').length;
+  const minus = d.filter((x) => x[0] === '-').length;
+  const go = await hpConfirm({
+    title: tr('Изменить {0}?', f.path),
+    body: h('div', { class: 'col gap-s' },
+      h('p', { class: 'muted small', text: tr('Проект {0}. Строк добавлено: {1}, убрано: {2}. Правку сделала модель 4B, проверьте.', p.title, plus, minus) }),
+      hpDiffView(d)),
+    ok: tr('Сохранить'),
+    wide: true,
+  }, tr('Сохранить правку в {0}? Изменения на экране.', f.path));
+  if (!go) return { ok: false, say: tr('Правку не сохраняю.') };
+  await pjOverwrite(p.id, f, out);
+  pjSyncListEntry(p);
+  HP.projUndo.push({ projectId: p.id, fileId: f.id, path: f.path, body: old });
+  if (HP.projUndo.length > 20) HP.projUndo.shift();
+  HP.lastChange = 'proj';
+  hpProjToast(tr('Изменён {0}', f.path));
+  return { ok: true, say: tr('Готово, {0} изменён.', f.path) };
+}
+
+async function hpProjUndo() {
+  const u = HP.projUndo.pop();
+  if (!u) return { ok: false, say: hpErr('helper_nothing_undo') };
+  if (!HP.projUndo.length) HP.lastChange = '';
+  const p = await pjFull(u.projectId, true);
+  const f = p.fileList.find((x) => x.id === u.fileId);
+  if (!f) return { ok: false, say: tr('Файла {0} в проекте уже нет.', u.path) };
+  await pjOverwrite(p.id, f, u.body);
+  if (hpProjCur() && hpProjCur().id === p.id) await selectProject(p.id, f.id);
+  return { ok: true, say: tr('Отменено: {0} снова в прежнем виде.', u.path) };
+}
+
+function hpProjToast(text) {
+  const el = h('div', { class: 'toast' },
+    h('span', { text: text + ' ' }),
+    h('button', { class: 'b-link', type: 'button', text: tr('Отменить'), onclick: async () => {
+      el.remove();
+      try {
+        toast((await hpProjUndo()).say);
+      } catch (err) {
+        toast(hpErrOf(err));
+      }
+    } }));
+  $('toasts').append(el);
+  setTimeout(() => el.classList.add('out'), 8000);
+  setTimeout(() => el.remove(), 8500);
+}
+
+// Найденные файлы: кнопки "открыть".
+function hpFilesToast(list) {
+  const el = h('div', { class: 'toast hp-files' });
+  for (const x of list) el.append(h('button', { class: 'b-link', type: 'button', text: x.rel + (x.dir ? '/' : ''), onclick: () => studio.hfiles.open(x.rel) }));
+  $('toasts').append(el);
+  setTimeout(() => el.classList.add('out'), 10000);
+  setTimeout(() => el.remove(), 10500);
+}
+
+// Сделанное в доверенной папке: кнопка "Отменить".
+function hpUndoToast(text) {
+  const el = h('div', { class: 'toast' },
+    h('span', { text: text + ' ' }),
+    h('button', { class: 'b-link', type: 'button', text: tr('Отменить'), onclick: async () => {
+      el.remove();
+      try {
+        await hpF(studio.hfiles.undo());
+        toast(tr('Отменено.'));
+      } catch (err) {
+        toast(hpErrOf(err));
+      }
+    } }));
+  $('toasts').append(el);
+  setTimeout(() => el.classList.add('out'), 8000);
+  setTimeout(() => el.remove(), 8500);
 }
 
 function hpFolderToast(p) {
@@ -672,6 +1763,7 @@ const WK = {
   hidden: false, // окно свёрнуто
   heard: '', // последнее услышанное, для Профиля
   fails: 0, // неудачные запуски подряд; с трёх перестаём пробовать до переключения галочки
+  confirm: false, // открыто окно подтверждения от помощника: ждём "да" или "нет"
 };
 const WK_RATE = 16000;
 
@@ -681,6 +1773,8 @@ function wkWanted() {
 }
 
 function wkBusy() {
+  // Ждём ответа "да" или "нет" в окне подтверждения: слушаем, пока не говорит сам помощник.
+  if (WK.confirm) return (typeof SAY !== 'undefined' && !!SAY.current) || (typeof TTS !== 'undefined' && !!TTS.playing) || (!!window.speechSynthesis && speechSynthesis.speaking);
   return HP.state !== 'idle' ||
     (typeof MIC !== 'undefined' && MIC.state !== 'idle') ||
     (typeof CP !== 'undefined' && !!CP.rec) ||
@@ -767,21 +1861,23 @@ function wkChunk(d, ratio) {
     wkDraw();
   }
   if (!WK.ready) return;
-  let out;
-  if (ratio === 1) out = new Float32Array(d);
-  else {
-    // Среднее по окну: заодно срезает высокие частоты, которые иначе дали бы искажения.
-    const n = Math.floor(d.length / ratio);
-    out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const a = Math.floor(i * ratio);
-      const b = Math.min(d.length, Math.floor((i + 1) * ratio));
-      let sum = 0;
-      for (let j = a; j < b; j++) sum += d[j];
-      out[i] = sum / Math.max(1, b - a);
-    }
-  }
+  const out = wkDown(d, ratio);
   for (let i = 0; i < out.length; i += WK_RATE) studio.listen.audio(out.subarray(i, i + WK_RATE).slice());
+}
+
+// Звук в 16 кГц. Среднее по окну: заодно срезает высокие частоты, которые иначе дали бы искажения.
+function wkDown(d, ratio) {
+  if (ratio <= 1.001) return new Float32Array(d);
+  const n = Math.floor(d.length / ratio);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio);
+    const b = Math.min(d.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = a; j < b; j++) sum += d[j];
+    out[i] = sum / Math.max(1, b - a);
+  }
+  return out;
 }
 
 // Имена из настройки: "Помощник, Тви" -> [['помощник'], ['тви']].
@@ -832,6 +1928,10 @@ studio.listen.onText((d) => {
   WK.heard = d.text;
   const el = $('wk-heard');
   if (el) el.textContent = d.text;
+  if (WK.confirm && !$('modal').hidden) {
+    hpVoiceAnswer(d.text);
+    return;
+  }
   if (!WK.on || wkBusy() || !wkWanted()) return;
   const m = wkMatch(d.text);
   if (!m) return;
@@ -914,10 +2014,65 @@ async function wkInstall() {
 }
 
 async function wkRemove() {
-  if (!(await modal({ title: tr('Удалить распознавание имени?'), body: tr('Помощник перестанет отзываться на имя. Скачать можно снова.'), ok: tr('Удалить'), danger: true }))) return;
+  if (!(await modal({ title: tr('Удалить распознавание имени?'), body: tr('Помощник перестанет отзываться на имя. Без связи с сервером речь будет распознавать только whisper, если он скачан. Скачать можно снова.'), ok: tr('Удалить'), danger: true }))) return;
   wkStop();
   try {
     WK.list = await call(studio.listen.remove());
+  } catch (err) {
+    toast(hpErr(err.code));
+  }
+  hpSettings();
+}
+
+async function hpPickRoot() {
+  try {
+    const p = await call(studio.helper.pickRoot());
+    HP.s = { ...HP.s, helperRoot: p };
+  } catch (err) {
+    toast(hpErr(err.code));
+  }
+  hpSettings();
+}
+
+// Окно с установленными программами: галочки, поиск, "выбрать все".
+async function hpPickApps() {
+  let list;
+  try {
+    toast(tr('Ищу установленные программы...'));
+    list = await call(studio.helper.scanApps());
+  } catch (err) {
+    toast(hpErr(err.code));
+    return;
+  }
+  if (!list.length) {
+    toast(tr('Не получилось получить список программ из меню Пуск. Добавьте нужные файлом.'));
+    return;
+  }
+  const boxes = [];
+  const rows = h('div', { class: 'col hp-pick' });
+  for (const a of list) {
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = a.picked;
+    const row = h('label', { class: 'row gap-s hp-pick-row' }, cb, h('span', { text: a.name }));
+    boxes.push({ a, cb, row });
+    rows.append(row);
+  }
+  const search = h('input', { type: 'search', placeholder: tr('Поиск') });
+  search.addEventListener('input', () => {
+    const q = hpNorm(search.value);
+    for (const b of boxes) b.row.hidden = !!q && !hpNorm(b.a.name).includes(q);
+  });
+  const setAll = (v) => {
+    for (const b of boxes) if (!b.row.hidden) b.cb.checked = v;
+  };
+  const body = h('div', { class: 'col gap-s' },
+    h('div', { class: 'row gap-s' }, search,
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Выбрать все'), onclick: () => setAll(true) }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Снять все'), onclick: () => setAll(false) })),
+    rows);
+  if (!(await modal({ title: tr('Какие программы может запускать помощник'), body, ok: tr('Сохранить'), wide: true }))) return;
+  try {
+    HP.apps = await call(studio.helper.setApps(boxes.filter((b) => b.cb.checked).map((b) => b.a.id)));
   } catch (err) {
     toast(hpErr(err.code));
   }
@@ -929,7 +2084,7 @@ function wkSettings(s) {
   const L = WK.list;
   const box = h('div', { class: 'field' }, h('span', { text: tr('Отзываться на имя') }));
   if (!L) return box;
-  box.append(h('p', { class: 'muted small', text: tr('Помощник слушает микрофон, пока студия открыта, и откликается на своё имя: "Помощник, открой рабочую зону". Звук разбирается на этом компьютере и никуда не уходит. На сервер попадает только просьба, если после имени сделать паузу.') }));
+  box.append(h('p', { class: 'muted small', text: tr('Помощник слушает микрофон, пока студия открыта, и откликается на своё имя: "Помощник, открой рабочую зону". Звук разбирается на этом компьютере и никуда не уходит. На сервер попадает только просьба после паузы, и то если связь есть и не включено распознавание на компьютере.') }));
   const pr = WK.progress;
   if (pr || L.busy) {
     let text = tr('подготовка...');
@@ -970,6 +2125,7 @@ function wkSettings(s) {
     h('label', { class: 'col gap-s' }, h('span', { class: 'small', text: tr('Имя (можно несколько через запятую)') }), name),
     h('p', { class: 'muted small', text: tr('Лучше всего узнаются имена из двух-трёх слогов, например "Помощник" или "Ассистент". Короткие вроде "Тви" легко спутать с другими словами.') }),
     checkOf(tr('Слушать и когда окно студии свёрнуто или закрыто другими окнами'), s.helperWakeBg, (v) => hpSave({ helperWakeBg: v })),
+    h('p', { class: 'muted small', text: tr('Пока это включено, на вопросы помощника ("Отправить?", "Удалить?") можно отвечать голосом: "да" или "нет".') }),
     h('p', { class: 'muted small' }, tr('Последнее услышанное: '), h('span', { id: 'wk-heard', text: WK.heard || tr('пока ничего') })),
     h('p', { class: 'muted small', text: tr('Распознаёт отдельный процесс с низким приоритетом: в тишине почти не нагружает процессор, памяти занимает около 200 МБ. Пока окно свёрнуто или закрыто игрой, он выгружается, если не включено слушать и в этом случае.') }),
     h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s', type: 'button', text: tr('Удалить распознавание имени'), onclick: wkRemove })));
@@ -980,7 +2136,7 @@ function wkSettings(s) {
 
 async function hpLoad() {
   try {
-    [HP.list, HP.apps, HP.s, WK.list] = await Promise.all([call(studio.helper.list()), call(studio.helper.apps()), call(studio.settings.get()), call(studio.listen.list())]);
+    [HP.list, HP.apps, HP.s, WK.list, WH.list] = await Promise.all([call(studio.helper.list()), call(studio.helper.apps()), call(studio.settings.get()), call(studio.listen.list()), call(studio.whisper.list()).catch(() => null)]);
   } catch {
     return;
   }
@@ -1006,7 +2162,7 @@ function hpSettings() {
   box.innerHTML = '';
   const L = HP.list;
   const s = HP.s;
-  box.append(h('p', { class: 'muted small', text: tr('Говорите, что сделать: открыть чат, написать сообщение, запустить игру, создать папку, найти в интернете. Модель работает на этом компьютере и скачивается по желанию. Речь в текст переводит сервер студии, как кнопка микрофона в чате.') }));
+  box.append(h('p', { class: 'muted small', text: tr('Говорите, что сделать: открыть чат, написать сообщение, запустить игру, создать папку, найти в интернете. Модель работает на этом компьютере и скачивается по желанию. Речь в текст переводит сервер студии, как кнопка микрофона в чате, а без связи этот компьютер (ниже).') }));
   if (!L.supported) {
     box.append(h('p', { class: 'muted small', text: HP_ERRORS.helper_unsupported }));
     return;
@@ -1037,14 +2193,16 @@ function hpSettings() {
   box.append(h('div', { class: 'field' }, h('span', { text: tr('Что помощнику можно') }),
     perm('nav', tr('Открывать разделы, чаты и инструменты студии')),
     perm('send', tr('Писать сообщения в чаты (каждое вы видите и подтверждаете)')),
-    perm('apps', tr('Запускать программы и игры из списка ниже (каждый запуск подтверждаете)')),
+    perm('apps', tr('Запускать программы и игры из списка ниже')),
+    perm('projects', tr('Править файлы в Проектах студии (только 4B, каждую правку вы видите и подтверждаете)')),
     perm('folders', tr('Создавать папки на Рабочем столе, в Документах и Загрузках')),
     perm('web', tr('Искать в интернете и открывать сайты во встроенном браузере')),
-    h('p', { class: 'muted small', text: tr('Удалять, переименовывать и перемещать файлы помощник не умеет совсем.') })));
+    h('p', { class: 'muted small', text: tr('Вне доверенной папки (она ниже) помощник файлы не удаляет, не переименовывает и не перемещает.') })));
 
-  // Программы
+  // Программы: добавленные файлом можно переименовать, отмеченные в меню Пуск выбираются окном с галочками.
   const apps = h('div', { class: 'col gap-s' });
-  for (const a of HP.apps) {
+  const own = HP.apps.filter((a) => !a.all);
+  for (const a of own.filter((x) => !x.start)) {
     const name = h('input', { class: 'hp-app-name', value: a.name, maxlength: '60', title: tr('Так её называть помощнику') });
     name.addEventListener('change', async () => {
       try {
@@ -1060,16 +2218,45 @@ function hpSettings() {
         hpSettings();
       } })));
   }
-  box.append(h('div', { class: 'field' }, h('span', { text: tr('Программы и игры') }), apps,
-    h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s', type: 'button', text: tr('Добавить программу или игру'), onclick: async () => {
-      try {
-        HP.apps = await call(studio.helper.addApp());
-      } catch (err) {
-        toast(hpErr(err.code));
-      }
-      hpSettings();
-    } })),
-    h('p', { class: 'muted small', text: tr('Выберите .exe или ярлык (игры Steam и других лаунчеров: ярлык с Рабочего стола). Имя можно поменять: так помощник поймёт, что запускать.') })));
+  const picked = own.filter((x) => x.start).length;
+  box.append(h('div', { class: 'field' }, h('span', { text: tr('Программы и игры') }),
+    checkOf(tr('Все установленные программы, и новые тоже'), s.helperAppsAll, (v) => hpSave({ helperAppsAll: v }).then(hpLoad)),
+    s.helperAppsAll ? null : h('p', { class: 'small', text: picked ? tr('Отмечено из установленных: {0}.', picked) : tr('Из установленных пока ничего не отмечено.') }),
+    apps,
+    h('div', { class: 'row gap-s' },
+      s.helperAppsAll ? null : h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Выбрать из установленных'), onclick: hpPickApps }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Добавить файл программы'), onclick: async () => {
+        try {
+          HP.apps = await call(studio.helper.addApp());
+        } catch (err) {
+          toast(hpErr(err.code));
+        }
+        hpSettings();
+      } })),
+    checkOf(tr('Спрашивать перед каждым запуском'), s.helperAppsAsk, (v) => hpSave({ helperAppsAsk: v })),
+    h('p', { class: 'muted small', text: tr('Установленные программы берутся из меню Пуск: обычные программы, приложения Microsoft Store и игры Steam, у которых есть ярлык. Если чего-то нет, добавьте .exe или ярлык файлом. Имя добавленной файлом программы можно поменять: так помощник поймёт, что запускать.') })));
+
+  // Доверенная папка
+  const writer = hpWriter();
+  const has4b = L.models.some((m) => m.writer && m.installed);
+  const rootBox = h('div', { class: 'field' }, h('span', { text: tr('Доверенная папка') }));
+  if (s.helperRoot) {
+    rootBox.append(h('div', { class: 'row gap-s hp-app' },
+      h('span', { class: 'grow small hp-root', text: s.helperRoot, title: s.helperRoot }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Открыть'), onclick: () => studio.hfiles.open('') }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Сменить'), onclick: hpPickRoot }),
+      h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Убрать'), onclick: async () => {
+        HP.s = { ...HP.s, helperRoot: await call(studio.helper.clearRoot()) };
+        hpSettings();
+      } })));
+  } else {
+    rootBox.append(h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Выбрать папку'), onclick: hpPickRoot })));
+  }
+  rootBox.append(
+    h('p', { class: 'muted small', text: tr('Одна папка, где помощник хозяйничает сам. С моделью 2B он находит и открывает в ней файлы. С 4B ещё читает и пересказывает, создаёт, дописывает и правит текстовые файлы, переименовывает и раскладывает по папкам, удаляет в Корзину (каждое удаление вы подтверждаете). Последние 20 изменений можно отменить: кнопкой или словами "отмени".') }),
+    h('p', { class: 'muted small', text: writer ? tr('Сейчас выбрана 4B: помощнику можно всё перечисленное.') : has4b ? tr('Сейчас выбрана 2B: только найти и открыть. Чтобы помощник работал с файлами, выберите 4B выше.') : tr('Сейчас только найти и открыть. Чтобы помощник работал с файлами, скачайте 4B выше.') }),
+    h('p', { class: 'muted small', text: tr('Лучше завести для него отдельную папку, а не отдавать Документы целиком. Диск целиком, папку пользователя и системные папки выбрать нельзя. Содержимое файлов никуда не отправляется, его читает только модель на этом компьютере.') }));
+  box.append(rootBox);
 
   // Клавиша и голос
   box.append(h('div', { class: 'field' }, h('span', { text: tr('Как позвать') }),
@@ -1077,6 +2264,63 @@ function hpSettings() {
     checkOf(tr('{0} работает, даже когда окно студии свёрнуто (например, в игре)', HP_KEY_TEXT), s.helperGlobal, (v) => hpSave({ helperGlobal: v })),
     checkOf(tr('Читать ответы помощника вслух'), s.helperSpeak, (v) => hpSave({ helperSpeak: v }))));
   box.append(wkSettings(s));
+  box.append(whSettings(s));
+}
+
+// ---------- Профиль: распознавание речи на компьютере ----------
+
+function whSettings(s) {
+  const L = WH.list;
+  const box = h('div', { class: 'field' }, h('span', { text: tr('Распознавание речи без сервера') }));
+  if (!L || !L.supported) return box;
+  box.append(h('p', { class: 'muted small', text: tr('Обычно речь в текст переводит сервер студии. Без связи помощник распознаёт сам: моделью имени (если она скачана выше) или whisper. Whisper точнее и понимает длинные фразы, но тяжелее: на ноутбуке 2-4 секунды на фразу, памяти около 500 МБ, только пока распознаёт.') }));
+  const pr = HP.progress.get('whisper');
+  const row = h('div', { class: 'row gap-s tts-actions' });
+  if (pr || L.busy) {
+    let text = tr('подготовка...');
+    if (pr && pr.phase === 'engine') text = tr('движок: {0} из {1}', hpMb(pr.got || 0), hpMb(pr.size || 0));
+    else if (pr && pr.phase === 'check') text = tr('проверяю скачанное...');
+    else if (pr && pr.phase === 'unpack') text = tr('распаковка...');
+    else if (pr && pr.size) text = tr('{0} из {1}', hpMb(pr.got || 0), hpMb(pr.size));
+    const pct = pr && pr.size && pr.phase === 'download' ? Math.min(100, Math.round(((pr.got || 0) / pr.size) * 100)) : 0;
+    row.append(h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })), h('span', { class: 'muted small', text }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Отмена'), onclick: () => studio.whisper.cancel() }));
+  } else if (!L.installed) {
+    row.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Скачать whisper ({0})', hpMb(L.size)), onclick: whInstall }));
+  } else {
+    row.append(h('span', { class: 'tag', text: tr('whisper скачан') }), h('button', { class: 'btn btn-s', type: 'button', text: tr('Удалить whisper'), onclick: whRemove }));
+  }
+  box.append(row);
+  if (hpSttReady()) {
+    box.append(
+      checkOf(tr('Распознавать просьбы на этом компьютере, а не на сервере'), s.helperSttLocal, (v) => hpSave({ helperSttLocal: v })),
+      h('p', { class: 'muted small', text: tr('Без галочки компьютер распознаёт сам, только когда нет связи с сервером.') }));
+  }
+  return box;
+}
+
+async function whInstall() {
+  HP.progress.set('whisper', { phase: 'download', got: 0, size: WH.list.size });
+  hpSettings();
+  try {
+    WH.list = await call(studio.whisper.install());
+    toast(tr('Whisper скачан: помощник поймёт речь и без сервера.'));
+  } catch (err) {
+    if (err.code !== 'cancelled') toast(hpErr(err.code));
+  } finally {
+    HP.progress.delete('whisper');
+  }
+  hpLoad();
+}
+
+async function whRemove() {
+  if (!(await modal({ title: tr('Удалить whisper?'), body: tr('Без связи с сервером помощник будет распознавать речь моделью имени, если она скачана. Скачать whisper можно снова.'), ok: tr('Удалить'), danger: true }))) return;
+  try {
+    WH.list = await call(studio.whisper.remove());
+  } catch (err) {
+    toast(hpErr(err.code));
+  }
+  hpLoad();
 }
 
 function hpModelRow(m, L) {

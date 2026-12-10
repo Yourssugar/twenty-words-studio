@@ -37,6 +37,9 @@ class Listen {
     this.ctrl = null; // идёт скачивание
     this.worker = null;
     this.ready = false;
+    this.waits = new Map(); // распознавание целой записи: id -> { resolve, reject, timer }
+    this.seq = 0;
+    this.solo = null; // процесс поднят только ради записи: таймер выгрузки
     tts.keepEngine = () => this.installed();
   }
 
@@ -102,7 +105,7 @@ class Listen {
   }
 
   async remove() {
-    await this.stop();
+    await this.stop(true);
     fs.rmSync(this.dir, { recursive: true, force: true });
     // Голосов озвучки нет: движок тоже не нужен.
     if (!this.tts.list().voices.some((v) => v.installed)) fs.rmSync(path.dirname(this.tts.engineDir()), { recursive: true, force: true });
@@ -111,7 +114,24 @@ class Listen {
 
   // ---------- процесс ----------
 
+  // Слушать имя: процесс больше не выгружается сам после записи.
   start() {
+    clearTimeout(this.solo);
+    this.solo = null;
+    return this.spawn();
+  }
+
+  // Выгрузить через минуту без дела: процесс поднимался только ради записи.
+  later() {
+    clearTimeout(this.solo);
+    this.solo = setTimeout(() => {
+      this.solo = null;
+      if (this.waits.size) this.later();
+      else this.stop(true);
+    }, 60000);
+  }
+
+  spawn() {
     if (this.worker) return this.list();
     if (!this.installed() || !this.tts.engineReady()) throw err('listen_not_installed');
     const w = utilityProcess.fork(path.join(__dirname, 'listen-worker.js'), [], { serviceName: 'TW Studio listen', stdio: 'ignore' });
@@ -129,6 +149,13 @@ class Listen {
       if (m.t === 'ready') {
         this.ready = true;
         this.notify('listen:state', { state: 'ready' });
+      } else if (m.t === 'result') {
+        const p = this.waits.get(m.id);
+        if (p) {
+          this.waits.delete(m.id);
+          clearTimeout(p.timer);
+          p.resolve(String(m.text || '').slice(0, 2000));
+        }
       } else if (m.t === 'text') {
         this.notify('listen:text', { text: String(m.text || '').slice(0, 500), sec: Number(m.sec) || 0 });
       } else if (m.t === 'error') {
@@ -136,6 +163,11 @@ class Listen {
       }
     });
     w.once('exit', () => {
+      for (const [, p] of this.waits) {
+        clearTimeout(p.timer);
+        p.reject(err('listen_failed'));
+      }
+      this.waits.clear();
       if (this.worker !== w) return;
       this.worker = null;
       this.ready = false;
@@ -153,13 +185,43 @@ class Listen {
     this.worker.postMessage({ t: 'audio', samples });
   }
 
+  // Целая запись (до 20 с, 16 кГц): помощник без связи с сервером. Если имя не слушается,
+  // процесс поднимается только на это и выгружается через минуту.
+  async recognize(samples) {
+    if (!(samples instanceof Float32Array) || !samples.length || samples.length > 20 * 16000) throw err('bad_audio');
+    if (!this.worker || this.solo) this.later();
+    this.spawn();
+    const until = Date.now() + 20000;
+    while (!this.ready) {
+      if (!this.worker || Date.now() > until) throw err('listen_failed');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waits.delete(id);
+        reject(err('listen_failed'));
+      }, 30000);
+      this.waits.set(id, { resolve, reject, timer });
+      this.worker.postMessage({ t: 'recognize', id, samples });
+    });
+  }
+
   // Забыть начатую фразу: например, помощник сам заговорил или включилась запись голосового.
   reset() {
     if (this.worker && this.ready) this.worker.postMessage({ t: 'reset' });
     return true;
   }
 
-  stop() {
+  // Имя слушать перестали, а запись ещё распознаётся: доделываем и выгружаем позже.
+  // force: удаление модели и выход из программы.
+  stop(force) {
+    if (!force && this.waits.size) {
+      this.later();
+      return Promise.resolve(this.list());
+    }
+    clearTimeout(this.solo);
+    this.solo = null;
     const w = this.worker;
     this.worker = null;
     this.ready = false;
