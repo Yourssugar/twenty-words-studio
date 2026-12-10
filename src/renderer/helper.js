@@ -17,6 +17,7 @@ const HP = {
   list: null, // что скачано (helper:list)
   progress: new Map(), // id модели -> { phase, got, size }
   apps: [],
+  memory: [], // заметки о пользователе (helper:memory)
   tools: [], // установленные инструменты кузницы
   s: null, // настройки студии
   state: 'idle', // idle | listen | stt | think | act
@@ -448,19 +449,25 @@ function hpSystem() {
     ? [
       'You are the voice helper in the Twenty Words Studio app on the user\'s computer.',
       'Rules:',
-      '- Answer in English, briefly, one or two sentences, no lists or markup: the answer is read aloud.',
-      '- If a tool can do what the user asks, call it right away, without asking again.',
+      '- Answer in English, no lists or markup: the answer is read aloud.',
+      '- A command (open, write, start, find, set) is done with a tool right away, without asking again, and answered with one short phrase.',
+      '- A question or conversation (what can you do, how can you help, advice, explain something) gets a full friendly answer, 3-8 sentences, with examples of phrases the user can say.',
       '- Take names of chats, people, programs and tools only from the lists below. If nothing fits, say so.',
       fileRule,
     ]
     : [
       'Ты голосовой помощник в приложении Twenty Words Studio на компьютере пользователя.',
       'Правила:',
-      '- Отвечай по-русски, коротко, одно-два предложения, без списков и разметки: ответ читается вслух.',
-      '- Если просьбу можно выполнить инструментом, сразу вызывай его, не переспрашивай.',
+      '- Отвечай по-русски, без списков и разметки: ответ читается вслух.',
+      '- Команду (открой, напиши, запусти, найди, поставь) сразу выполняй инструментом, не переспрашивай, и отвечай одной короткой фразой.',
+      '- На вопрос или разговор (что ты умеешь, чем можешь помочь, совет, объясни) отвечай полно и дружелюбно, 3-8 предложений, с примерами фраз, которые можно сказать.',
+      '- О себе и о пользователе говори без родовых окончаний: "Сделано", "Не вышло", а не "сделал" или "сделала".',
       '- Названия чатов, людей, программ и инструментов бери только из списков ниже. Если подходящего нет, так и скажи.',
       fileRule,
     ];
+  lines.push(hpAbilities());
+  const mem = hpMemoryLines();
+  if (mem) lines.push(mem);
   const none = en ? 'none' : 'нет';
   if (perms.nav || perms.send) {
     lines.push((en ? 'Chats: ' : 'Чаты: ') + list(rooms.map((r) => r.name), none) + '.');
@@ -483,7 +490,7 @@ function hpSystem() {
         (f ? (en ? ` Selected file: ${f.path}.` : ` Выбран файл: ${f.path}.`) : ''));
     }
   }
-  if (root && writer) lines.push(en ? 'A voice note ("make a note...", "write down...") goes to the end of "Notes.txt" in the trusted folder via append_to_file, starting with the date.' : 'Заметку ("запиши заметку...", "запомни, что...") дописывай в конец файла "Заметки.txt" в доверенной папке через append_to_file, в начале строки дата.');
+  if (root && writer) lines.push(en ? 'A voice note ("make a note...", "write down...") goes to the end of "Notes.txt" in the trusted folder via append_to_file, starting with the date.' : 'Заметку ("запиши заметку...", "запиши в заметки...") дописывай в конец файла "Заметки.txt" в доверенной папке через append_to_file, в начале строки дата.');
   if (root && root.items.length) {
     const top = root.items.map((x) => x.name + (x.dir ? '/' : '')).join(', ') + (root.total > root.items.length ? (en ? ' and more' : ' и другие') : '');
     lines.push((en ? 'In the trusted folder: ' : 'В доверенной папке: ') + top + '.');
@@ -492,6 +499,43 @@ function hpSystem() {
     ? 'Examples: "open the work zone" -> open_chat. "tell Bogdan the call is at eight" -> send_message(chat="Bogdan", text="The call is at eight").'
     : 'Примеры: "открой рабочую зону" -> open_chat(chat="Рабочая зона"). "напиши Богдану, что созвон в восемь" -> send_message(chat="Богдан", text="Созвон в восемь").');
   return lines.join('\n');
+}
+
+// Что помощник умеет сейчас и что включается в Профиле: для ответа на "что ты умеешь".
+function hpAbilities() {
+  const en = LANG === 'en';
+  const P = HP.s.helperPerms;
+  const writer = hpWriter();
+  const on = [];
+  const off = [];
+  const put = (cond, ru, eng) => (cond ? on : off).push(en ? eng : ru);
+  on.push(en ? 'timers and reminders, studio music and radio, Windows volume' : 'таймеры и напоминания, музыка и радио студии, громкость Windows');
+  put(P.nav, 'открывать разделы, чаты, инструменты и проекты студии, читать новые сообщения и делать сводки за день', 'open studio sections, chats, tools and projects, read new messages and summarize the day');
+  put(P.send, 'писать сообщения и отправлять скриншоты в чаты', 'write messages and send screenshots to chats');
+  put(P.apps, 'запускать программы и игры', 'start programs and games');
+  put(!!HP.s.helperRoot, writer ? 'работать с файлами в доверенной папке: искать, открывать, читать, пересказывать, создавать, править, удалять' : 'искать и открывать файлы в доверенной папке', writer ? 'work with files in the trusted folder: find, open, read, summarize, create, edit, delete' : 'find and open files in the trusted folder');
+  if (writer) put(P.nav, 'объяснять код в Проектах', 'explain code in Projects');
+  if (writer) put(P.projects, 'править файлы в Проектах', 'edit files in Projects');
+  put(P.folders, 'создавать папки на Рабочем столе, в Документах и Загрузках', 'create folders on the Desktop, in Documents and Downloads');
+  put(P.web, 'искать в интернете', 'search the internet');
+  put(!!HP.s.helperMemory, 'запоминать заметки о пользователе', 'remember notes about the user');
+  let t = (en ? 'What you can do now: ' : 'Что ты умеешь сейчас: ') + on.join('; ') + '.';
+  if (off.length) t += (en ? ' Turned off, the user can turn it on in Profile, "Voice helper": ' : ' Выключено, человек может включить в Профиле, блок "Голосовой помощник": ') + off.join('; ') + '.';
+  if (!writer) t += en ? ' Reading and editing files and explaining code needs the 4B model (Profile).' : ' Читать и править файлы и объяснять код умеет модель 4B (выбирается в Профиле).';
+  t += en ? ' You can be called with a hotkey, the button on the left, or by name if that is on.' : ' Позвать тебя можно клавишей, кнопкой слева или по имени, если это включено.';
+  return t;
+}
+
+// Память о пользователе для подсказки: самые новые заметки, не больше 1500 знаков.
+function hpMemoryLines() {
+  if (!HP.s.helperMemory || !HP.memory || !HP.memory.length) return '';
+  const out = [];
+  let left = 1500;
+  for (let i = HP.memory.length - 1; i >= 0 && left > 0; i--) {
+    out.unshift('- ' + HP.memory[i].text);
+    left -= HP.memory[i].text.length + 3;
+  }
+  return (LANG === 'en' ? 'What you remember about the user (your memory, use it when it helps):\n' : 'Что ты помнишь о пользователе (твоя память, используй, когда это к месту):\n') + out.join('\n');
 }
 
 // Время для просьбы: дата и час, чтобы помощник знал "сегодня" и "вечером".
@@ -593,6 +637,12 @@ function hpTools() {
       out.push(hpFn('undo_last', 'Undo the last change in the trusted folder.', {}, []));
     }
   }
+  if (HP.s.helperMemory) {
+    out.push(hpFn('memory', 'Your memory about the user. save: when the user asks to remember something about them, or tells a lasting fact about themselves (name, likes, habits, plans, who is who in the team). Not for one-time things and not for notes to a file. forget: remove a note, or everything.', {
+      action: { type: 'string', enum: ['save', 'forget'] },
+      text: { type: 'string', description: 'save: the fact in third person, short, e.g. "Зовут Саша, любит стратегии". forget: which note, or "all"' },
+    }, ['action', 'text']));
+  }
   if (p.folders) {
     out.push(hpFn('create_folder', 'Create a new folder. Cannot delete or rename anything.', {
       place: { type: 'string', enum: ['desktop', 'documents', 'downloads'], description: 'desktop = Рабочий стол, documents = Документы, downloads = Загрузки' },
@@ -638,6 +688,14 @@ async function hpAsk(text) {
       /* без списка проектов */
     }
   }
+  HP.memory = [];
+  if (HP.s.helperMemory) {
+    try {
+      HP.memory = await call(studio.helper.memory());
+    } catch {
+      /* без памяти */
+    }
+  }
   if (HP.s.helperRoot) {
     try {
       const l = await hpF(studio.hfiles.list(''));
@@ -655,7 +713,7 @@ async function hpAsk(text) {
   const t0 = Date.now();
   let r;
   try {
-    r = await call(studio.helper.complete(messages, tools, 300));
+    r = await call(studio.helper.complete(messages, tools, 500));
   } catch (err) {
     if (my !== HP.ctrl) return;
     HP.state = 'idle';
@@ -672,7 +730,7 @@ async function hpAsk(text) {
   // Если инструмент не просит продолжения, говорим готовую фразу без второго вызова модели.
   for (let step = 0; ; step++) {
     if (!r.tool_calls.length) {
-      const t = hpClean(r.content);
+      const t = hpClean(r.content, 1500);
       if (t) {
         said.push(t);
         turn.push({ role: 'assistant', content: t });
@@ -1029,6 +1087,8 @@ async function hpRun(name, a) {
       await hpF(studio.hfiles.trash(w.rel));
       return { ok: true, say: tr('{0} в Корзине.', w.rel) };
     }
+    case 'memory':
+      return hpMemoryTool(String(a.action || ''), String(a.text || ''));
     case 'undo_last': {
       if (HP.lastChange === 'proj' && HP.projUndo.length) return hpProjUndo();
       const r = await hpF(studio.hfiles.undo());
@@ -1342,6 +1402,49 @@ async function hpReadChat(chat, person) {
   const head = f.one.kind === 'dm' ? tr('{0} пишет', f.one.name) : who ? tr('{0}, чат {1}', who.name, f.one.name) : tr('Чат {0}', f.one.name);
   if (S.rooms.has(r.id) && r.unread) hpMarkRead(r, msgs);
   return { ok: true, say: head + ': ' + hpJoin(lines) };
+}
+
+// ---------- память о пользователе ----------
+
+async function hpMemoryTool(action, text) {
+  if (!HP.s.helperMemory) return { ok: false, say: tr('Память выключена в Профиле.') };
+  const list = HP.memory || [];
+  if (action === 'save') {
+    if (text.trim().length < 3) return { ok: false, say: tr('Непонятно, что запомнить.') };
+    const r = await call(studio.helper.memoryAdd(text));
+    HP.memory = r.list;
+    hpSettingsSoon();
+    return { ok: true, say: r.replaced ? tr('Обновлено в памяти.') : tr('Запомню.') };
+  }
+  if (action !== 'forget') return { ok: false, say: tr('Непонятно, что сделать с памятью.') };
+  if (!list.length) return { ok: true, say: tr('В памяти пока ничего нет.') };
+  if (/^(all|все|всё|всю|вся|все заметки|всю память)$/i.test(text.trim())) {
+    const go = await hpConfirm({ title: tr('Очистить память помощника?'), body: tr('Удалятся все заметки ({0}).', list.length), ok: tr('Очистить'), danger: true }, tr('Очистить память помощника?'));
+    if (!go) return { ok: true, say: tr('Отменено.') };
+    HP.memory = await call(studio.helper.memoryClear());
+    hpSettingsSoon();
+    return { ok: true, say: tr('Память очищена.') };
+  }
+  // Ищем заметку по словам: хватает совпадения одного слова из сказанного.
+  const words = hpNorm(text).split(' ').filter((w) => w.length >= 3).map((w) => w.slice(0, Math.max(3, w.length - 2)));
+  const scored = list.map((n) => {
+    const t = hpNorm(n.text);
+    return { n, s: words.filter((w) => t.includes(w)).length };
+  }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  if (!scored.length) return { ok: false, say: tr('Такой заметки в памяти нет.') };
+  if (scored.length > 1 && scored[1].s === scored[0].s) return { ok: false, say: tr('Подходит несколько заметок: {0}. Какую забыть?', scored.slice(0, 3).map((x) => x.n.text).join('; ')) };
+  HP.memory = await call(studio.helper.memoryRemove(scored[0].n.id));
+  hpSettingsSoon();
+  return { ok: true, say: tr('Забыто: {0}.', scored[0].n.text.replace(/[.!?]+$/, '')) };
+}
+
+// Профиль перерисовывается, если открыт: там список заметок.
+function hpSettingsSoon() {
+  if (hpDrawTimer) return;
+  hpDrawTimer = setTimeout(() => {
+    hpDrawTimer = 0;
+    hpSettings();
+  }, 250);
 }
 
 // ---------- сводки ----------
@@ -2137,6 +2240,7 @@ function wkSettings(s) {
 async function hpLoad() {
   try {
     [HP.list, HP.apps, HP.s, WK.list, WH.list] = await Promise.all([call(studio.helper.list()), call(studio.helper.apps()), call(studio.settings.get()), call(studio.listen.list()), call(studio.whisper.list()).catch(() => null)]);
+    HP.memory = await call(studio.helper.memory()).catch(() => []);
   } catch {
     return;
   }
@@ -2198,6 +2302,7 @@ function hpSettings() {
     perm('folders', tr('Создавать папки на Рабочем столе, в Документах и Загрузках')),
     perm('web', tr('Искать в интернете и открывать сайты во встроенном браузере')),
     h('p', { class: 'muted small', text: tr('Вне доверенной папки (она ниже) помощник файлы не удаляет, не переименовывает и не перемещает.') })));
+  box.append(hpMemorySettings(s));
 
   // Программы: добавленные файлом можно переименовать, отмеченные в меню Пуск выбираются окном с галочками.
   const apps = h('div', { class: 'col gap-s' });
@@ -2265,6 +2370,41 @@ function hpSettings() {
     checkOf(tr('Читать ответы помощника вслух'), s.helperSpeak, (v) => hpSave({ helperSpeak: v }))));
   box.append(wkSettings(s));
   box.append(whSettings(s));
+}
+
+// ---------- Профиль: память ----------
+
+function hpMemorySettings(s) {
+  const box = h('div', { class: 'field' }, h('span', { text: tr('Память') }),
+    checkOf(tr('Помощник запоминает заметки обо мне'), s.helperMemory, (v) => hpSave({ helperMemory: v })),
+    h('p', { class: 'muted small', text: tr('Когда вы говорите о себе что-то надолго ("меня зовут Саша", "по вечерам я играю") или просите "запомни, что...", помощник записывает короткую заметку и учитывает её потом. Заметки хранятся только на этом компьютере, до 30 штук. "Забудь, что..." удаляет заметку.') }));
+  const list = HP.memory || [];
+  if (list.length) {
+    const rows = h('div', { class: 'col gap-s hp-mem' });
+    for (const n of list.slice().reverse()) {
+      rows.append(h('div', { class: 'row gap-s hp-mem-row' }, h('span', { class: 'grow small', text: n.text }),
+        h('button', { class: 'btn btn-s', type: 'button', text: tr('Удалить'), onclick: async () => {
+          try {
+            HP.memory = await call(studio.helper.memoryRemove(n.id));
+          } catch (err) {
+            toast(errText(err.code));
+          }
+          hpSettings();
+        } })));
+    }
+    box.append(rows, h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s', type: 'button', text: tr('Очистить память'), onclick: async () => {
+      if (!(await modal({ title: tr('Очистить память помощника?'), body: tr('Удалятся все заметки ({0}).', list.length), ok: tr('Очистить'), danger: true }))) return;
+      try {
+        HP.memory = await call(studio.helper.memoryClear());
+      } catch (err) {
+        toast(errText(err.code));
+      }
+      hpSettings();
+    } })));
+  } else if (s.helperMemory) {
+    box.append(h('p', { class: 'muted small', text: tr('Пока заметок нет.') }));
+  }
+  return box;
 }
 
 // ---------- Профиль: распознавание речи на компьютере ----------

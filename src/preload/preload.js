@@ -214,6 +214,10 @@ contextBridge.exposeInMainWorld('studio', {
     volume: (action, steps) => call('helper:volume', { action, steps }),
     screenshot: () => call('helper:screenshot'),
     onTimer: on('helper:timer'),
+    memory: () => call('helper:memory'),
+    memoryAdd: (text) => call('helper:memoryAdd', { text }),
+    memoryRemove: (id) => call('helper:memoryRemove', { id }),
+    memoryClear: () => call('helper:memoryClear'),
   },
   // Доверенная папка помощника (src/main/helper-files.js). Ответ как у всех: { ok, data } или { ok: false, error, detail }.
   hfiles: {

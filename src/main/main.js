@@ -17,6 +17,7 @@ const { Helper, MODELS: HELPER_MODELS } = require('./helper');
 const { Whisper } = require('./whisper');
 const { HelperFiles } = require('./helper-files');
 const { HelperTimers } = require('./helper-timers');
+const { HelperMemory } = require('./helper-memory');
 const { Runner, schemePrivileges } = require('./runner');
 const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
@@ -37,6 +38,7 @@ let tts = null; // голоса Piper для озвучки
 let listen = null; // помощник слушает своё имя
 let helperFiles = null; // доверенная папка помощника
 let helperTimers = null; // таймеры и напоминания помощника
+let helperMemory = null; // заметки помощника о пользователе
 let helperTimersOn = false; // окно готово их получать
 let helper = null; // голосовой помощник (llama.cpp на этом компьютере)
 let whisper = null; // распознавание просьб помощнику на этом компьютере (whisper.cpp)
@@ -150,6 +152,7 @@ const LOOK = {
   // Программы: разрешить все установленные (и новые тоже), спрашивать ли перед запуском.
   helperAppsAll: [isBool, false],
   helperAppsAsk: [isBool, true],
+  helperMemory: [isBool, true], // помощник сам записывает заметки о пользователе
   helperSttLocal: [isBool, false], // распознавать просьбы на компьютере всегда, а не только без связи
   // Доверенная папка помощника. Меняется только через окно выбора папки (helper:pickRoot).
   helperRoot: [(x) => typeof x === 'string' && x.length < 1000 && (x === '' || path.isAbsolute(x)), ''],
@@ -1211,7 +1214,7 @@ function registerIpc() {
       }
       return out;
     });
-    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 32) : []));
+    const tools = JSON.parse(JSON.stringify(Array.isArray(a.tools) ? a.tools.slice(0, 40) : []));
     if (JSON.stringify(messages).length + JSON.stringify(tools).length > 120000) throw Object.assign(new Error('helper_too_long'), { code: 'helper_too_long' });
     return helper.complete({ messages, tools, maxTokens: int(a.maxTokens) });
   });
@@ -1288,6 +1291,14 @@ function registerIpc() {
     return helperTimers.list();
   });
   handle('helper:timerAdd', (a) => helperTimers.add({ kind: a.kind === 'reminder' ? 'reminder' : 'timer', at: Number(a.at), text: str(a.text, 200) }));
+  // Память помощника. Записывать можно, только пока она включена в Профиле.
+  handle('helper:memory', () => helperMemory.list());
+  handle('helper:memoryAdd', (a) => {
+    if (!getSettings().helperMemory) throw Object.assign(new Error('helper_no_perm'), { code: 'helper_no_perm' });
+    return helperMemory.add(str(a.text, 300));
+  });
+  handle('helper:memoryRemove', (a) => helperMemory.remove(str(a.id, 64)));
+  handle('helper:memoryClear', () => helperMemory.clear());
   handle('helper:timerCancel', (a) => helperTimers.cancel(str(a.id, 20), a.all === true));
   // Громкость Windows: те же клавиши, что на клавиатуре (шаг 2%).
   handle('helper:volume', (a) => {
@@ -1542,6 +1553,7 @@ if (!app.requestSingleInstanceLock()) {
     listen = new Listen({ notify: send, tts });
     helper = new Helper({ notify: send, settings: getSettings });
     whisper = new Whisper({ helper });
+    helperMemory = new HelperMemory({ file: path.join(app.getPath('userData'), 'helper-memory.json') });
     helperTimers = new HelperTimers({
       file: path.join(app.getPath('userData'), 'helper-timers.json'),
       onFire: (t, missed) => {
