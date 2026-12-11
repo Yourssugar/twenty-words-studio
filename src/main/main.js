@@ -1253,6 +1253,8 @@ function registerIpc() {
   handle('images:draw', (a) => images.draw({ prompt: str(a.prompt, 1500), shape: str(a.shape, 20) }));
   handle('images:stop', () => images.stopDraw());
   handle('images:preview', (a) => images.dataUrl(str(a.id, 40)));
+  handle('images:gallery', () => images.gallery());
+  handle('images:delete', (a) => images.deleteImage(str(a.id, 40)));
   handle('images:open', async (a) => {
     const e = await shell.openPath(images.pathOf(str(a.id, 40)));
     if (e) throw Object.assign(new Error('helper_app_failed'), { code: 'helper_app_failed' });

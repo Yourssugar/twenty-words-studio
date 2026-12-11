@@ -665,9 +665,13 @@ async function anRemove() {
 {
   if (typeof SECTION_NAMES === 'object' && SECTION_NAMES) SECTION_NAMES.analyst = tr('Аналитик');
   const b = $('rail-analyst');
-  if (b) {
-    b.querySelector('.ico').innerHTML = AN_ICON;
-    b.addEventListener('click', anOpen);
+  if (b) b.querySelector('.ico').innerHTML = AN_ICON;
+  // Раздел открыли: кнопкой слева, голосом ("открой Аналитика") или по вопросу от помощника.
+  const pane = document.querySelector('[data-view-pane="analyst"]');
+  if (pane) {
+    new MutationObserver(() => {
+      if (!pane.hidden) anOpen();
+    }).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
   }
   const me = document.querySelector('.rail-me');
   if (me) me.addEventListener('click', anLoad);

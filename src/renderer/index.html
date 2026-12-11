@@ -87,6 +87,7 @@
       <button class="rail-btn" data-view="bugs" title="Баг-репорты: нашли ошибку, опишите и приложите скриншоты"><span class="ico" data-ico="bug"></span><span>Баги</span><i class="rail-badge" id="badge-bugs" hidden></i></button>
       <button class="rail-btn rail-act" id="rail-browser" type="button" title="Встроенный браузер: сайт и канал студии, TikTok, YouTube, закладки"><span class="ico" data-ico="globe"></span><span>Браузер</span></button>
       <button class="rail-btn rail-act" id="rail-helper" type="button" title="Голосовой помощник: Ctrl+Alt+Пробел" hidden><span class="ico"></span><span>Помощник</span></button>
+      <button class="rail-btn" data-view="pictures" id="rail-pictures" type="button" title="Картинки: всё нарисованное и рисование по описанию" hidden><span class="ico"></span><span>Картинки</span></button>
       <button class="rail-btn" data-view="analyst" id="rail-analyst" type="button" title="Аналитик: локальный ИИ для документов" hidden><span class="ico"></span><span>Аналитик</span></button>
       <button class="rail-btn" data-view="tools" title="Инструменты"><span class="ico" data-ico="tools"></span><span>Инструменты</span></button>
       <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span><i class="rail-badge" id="badge-admin" hidden></i></button>
@@ -265,6 +266,15 @@
         </form>
       </main>
       <aside class="ai-notes" id="ai-notes" hidden></aside>
+    </div>
+
+    <!-- Картинки: нарисованное моделью картинок и рисование напрямую (pictures.js) -->
+    <div class="view view-pc" data-view-pane="pictures" hidden>
+      <div class="page">
+        <h1>Картинки</h1>
+        <p class="muted">Рисует модель на этом компьютере. Здесь последние 40 картинок, нарисованных вами или голосовым помощником.</p>
+        <div id="pc-body"></div>
+      </div>
     </div>
 
     <!-- Аналитик: большая локальная модель для документов (analyst.js) -->
@@ -530,6 +540,7 @@
   <script src="voice.js"></script>
   <script src="helper.js"></script>
   <script src="analyst.js"></script>
+  <script src="pictures.js"></script>
   <script src="materials.js"></script>
   <script src="core-phrases.js"></script>
   <script src="core-phrases-en.js"></script>

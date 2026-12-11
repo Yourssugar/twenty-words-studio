@@ -1237,3 +1237,18 @@ html[data-motion="off"] .yq-ring { animation: none; transition: none; }
 .hp-media:empty { display: none; }
 .hp-media { display: flex; flex-direction: column; gap: 8px; }
 .hp-img { width: 100%; max-height: 360px; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); cursor: zoom-in; }
+/* Раздел "Картинки". */
+.view-pc .page { overflow-y: auto; }
+.pc-form { max-width: 900px; margin-bottom: 18px; }
+.pc-form textarea { width: 100%; resize: vertical; font-family: inherit; line-height: 1.4; padding: 10px 12px; }
+.pc-row { align-items: center; flex-wrap: wrap; }
+.pc-check { margin-bottom: 0; font-size: 13px; }
+.pc-progress { align-items: center; }
+.pc-progress .bar { min-width: 160px; }
+.pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.pc-card { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.pc-card:hover { border-color: var(--accent); }
+.pc-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--panel-2); }
+.pc-cap { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+.pc-big { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 8px; background: var(--panel-2); }
+.pc-prompt { white-space: pre-wrap; word-break: break-word; }

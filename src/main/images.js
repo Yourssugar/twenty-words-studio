@@ -12,6 +12,7 @@
 // Готовые картинки лежат в папке студии, последние 40. Куда-то ещё их сохраняет только
 // сам человек (кнопка "Сохранить как").
 
+const { nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -260,8 +261,15 @@ class Images {
     });
     const out = path.join(this.outDir(), id + '.png');
     if (!fs.existsSync(out)) throw err('images_failed', { detail: tail.slice(-600) });
+    const info = { id, width: w, height: h, seconds: Math.round((Date.now() - started) / 1000), prompt: text, at: Date.now() };
+    // Описание рядом с картинкой: для раздела "Картинки".
+    try {
+      fs.writeFileSync(path.join(this.outDir(), id + '.json'), JSON.stringify(info));
+    } catch {
+      /* без описания */
+    }
     this.prune();
-    return { id, width: w, height: h, seconds: Math.round((Date.now() - started) / 1000), prompt: text };
+    return info;
   }
 
   stopDraw() {
@@ -287,10 +295,64 @@ class Images {
   prune() {
     try {
       const files = fs.readdirSync(this.outDir()).filter((f) => /\.png$/.test(f)).sort();
-      for (const f of files.slice(0, Math.max(0, files.length - KEEP))) fs.rmSync(path.join(this.outDir(), f), { force: true });
+      for (const f of files.slice(0, Math.max(0, files.length - KEEP))) {
+        fs.rmSync(path.join(this.outDir(), f), { force: true });
+        fs.rmSync(path.join(this.outDir(), f.replace(/\.png$/, '.json')), { force: true });
+      }
     } catch {
       /* не страшно */
     }
+  }
+
+  // Все нарисованные, новые сверху: описание и маленькая копия для сетки.
+  gallery() {
+    let files = [];
+    try {
+      files = fs.readdirSync(this.outDir()).filter((f) => /^[0-9]{14}-[0-9a-f]{6}\.png$/.test(f)).sort().reverse().slice(0, KEEP);
+    } catch {
+      return [];
+    }
+    return files.map((f) => {
+      const id = f.slice(0, -4);
+      const full = path.join(this.outDir(), f);
+      let info = {};
+      try {
+        info = JSON.parse(fs.readFileSync(path.join(this.outDir(), id + '.json'), 'utf8'));
+      } catch {
+        /* картинка без описания */
+      }
+      let thumb = '';
+      let width = info.width || 0;
+      let height = info.height || 0;
+      try {
+        const img = nativeImage.createFromPath(full);
+        if (!img.isEmpty()) {
+          const sz = img.getSize();
+          width = sz.width;
+          height = sz.height;
+          thumb = 'data:image/jpeg;base64,' + img.resize({ width: 320, quality: 'good' }).toJPEG(82).toString('base64');
+        }
+      } catch {
+        /* без миниатюры */
+      }
+      let at = info.at || 0;
+      if (!at) {
+        try {
+          at = fs.statSync(full).mtimeMs;
+        } catch {
+          /* нет */
+        }
+      }
+      return { id, prompt: String(info.prompt || ''), width, height, seconds: info.seconds || 0, at, thumb };
+    });
+  }
+
+  // Удалить картинку из папки студии (только свою, по id).
+  deleteImage(id) {
+    const f = this.pathOf(id);
+    fs.rmSync(f, { force: true });
+    fs.rmSync(f.replace(/\.png$/, '.json'), { force: true });
+    return true;
   }
 }
 

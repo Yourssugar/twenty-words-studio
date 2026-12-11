@@ -244,6 +244,8 @@ contextBridge.exposeInMainWorld('studio', {
     draw: (prompt, shape) => call('images:draw', { prompt, shape }),
     stop: () => call('images:stop'),
     preview: (id) => call('images:preview', { id }),
+    gallery: () => call('images:gallery'),
+    deleteImage: (id) => call('images:delete', { id }),
     open: (id) => call('images:open', { id }),
     saveAs: (id, name) => call('images:saveAs', { id, name }),
     onState: on('images:state'),

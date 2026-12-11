@@ -423,6 +423,8 @@ const HP_SECTIONS = {
   materials: 'Материалы',
   bugs: 'Баги',
   tools: 'Инструменты',
+  pictures: 'Картинки',
+  analyst: 'Аналитик',
   profile: 'Профиль',
 };
 
@@ -529,7 +531,7 @@ function hpAbilities() {
   put(P.folders, 'создавать папки на Рабочем столе, в Документах и Загрузках', 'create folders on the Desktop, in Documents and Downloads');
   put(P.web, 'искать в интернете', 'search the internet');
   put(!!HP.s.helperMemory, 'запоминать заметки о пользователе', 'remember notes about the user');
-  if (writer && IM.list && IM.list.installed) on.push(en ? 'draw pictures by description (you write the description in English yourself)' : 'рисовать картинки по описанию (описание для модели ты пишешь сам по-английски)');
+  if (writer && IM.list && IM.list.installed) on.push(en ? 'draw pictures by description (you write the description in English yourself); all drawn pictures are in the section "Pictures" (open_section pictures), the user can also draw there directly' : 'рисовать картинки по описанию (описание для модели ты пишешь сам по-английски); все нарисованные картинки лежат в разделе "Картинки" (open_section pictures), там же человек может рисовать сам');
   if (typeof anReady === 'function' && anReady()) on.push(en ? 'pass questions about documents and hard tasks to the Analyst (the big local AI, it answers in its own window)' : 'передавать вопросы о документах и сложные задачи Аналитику (большой локальный ИИ, отвечает в своём окне)');
   let t = (en ? 'What you can do now: ' : 'Что ты умеешь сейчас: ') + on.join('; ') + '.';
   if (off.length) t += (en ? ' Turned off, the user can turn it on in Profile, "Voice helper": ' : ' Выключено, человек может включить в Профиле, блок "Голосовой помощник": ') + off.join('; ') + '.';
@@ -2282,6 +2284,8 @@ async function hpLoad() {
   }
   const b = $('rail-helper');
   if (b) b.hidden = !HP.list.current;
+  const pb = $('rail-pictures');
+  if (pb) pb.hidden = !(IM.list && IM.list.installed);
   hpSettings();
   wkSync();
 }
@@ -2410,31 +2414,37 @@ function hpSettings() {
 
 // ---------- картинки (4B) ----------
 
-async function imStart(prompt, shape) {
-  IM.job = { prompt, state: 'loading', step: 0, total: 0, started: Date.now() };
-  IM.last = null;
+// quiet: рисуют из раздела "Картинки", окошко помощника не открываем.
+async function imStart(prompt, shape, opts = {}) {
+  IM.job = { prompt, state: 'loading', step: 0, total: 0, started: Date.now(), quiet: !!opts.quiet };
+  if (!opts.quiet) IM.last = null;
   imDraw();
   try {
     const r = await call(studio.images.draw(prompt, shape));
-    const url = await call(studio.images.preview(r.id));
-    IM.last = { ...r, url };
     IM.job = null;
-    hpShow();
-    imDraw();
-    hpSay(tr('Картинка готова.'));
+    if (!opts.quiet) {
+      const url = await call(studio.images.preview(r.id));
+      IM.last = { ...r, url };
+      hpShow();
+      imDraw();
+      hpSay(tr('Картинка готова. Она здесь и в разделе "Картинки" слева.'));
+    } else imDraw();
+    if (typeof pcDone === 'function') pcDone(r, null);
   } catch (err) {
     IM.job = null;
     imDraw();
-    if (err.code !== 'cancelled') hpSay(hpErrOf(err));
+    if (typeof pcDone === 'function') pcDone(null, err);
+    if (err.code !== 'cancelled' && !opts.quiet) hpSay(hpErrOf(err));
   }
 }
 
 // Под ответом помощника: ход рисования или готовая картинка с кнопками.
 function imDraw() {
+  if (typeof pcJob === 'function') pcJob();
   const box = HP.pop && HP.pop.media;
   if (!box) return;
   box.innerHTML = '';
-  const j = IM.job;
+  const j = IM.job && !IM.job.quiet ? IM.job : null;
   if (j) {
     const sec = Math.round((Date.now() - j.started) / 1000);
     const text = j.state === 'steps' && j.total ? tr('Рисую: шаг {0} из {1}', j.step, j.total) : j.state === 'decode' ? tr('Почти готово...') : tr('Загружаю модель для картинок...');
@@ -2446,7 +2456,16 @@ function imDraw() {
     return;
   }
   const l = IM.last;
-  if (!l) return;
+  if (!l) {
+    // Прошлые картинки: в разделе "Картинки".
+    if (IM.list && IM.list.installed) {
+      box.append(h('div', { class: 'row gap-s' }, h('button', { class: 'btn btn-s', type: 'button', text: tr('Все картинки'), onclick: () => {
+        hpClose();
+        setView('pictures');
+      } })));
+    }
+    return;
+  }
   const img = h('img', { class: 'hp-img', src: l.url, alt: l.prompt, title: l.prompt });
   img.addEventListener('click', () => studio.images.open(l.id));
   box.append(img, h('div', { class: 'row gap-s' },
@@ -2457,6 +2476,10 @@ function imDraw() {
       } catch (err) {
         toast(hpErrOf(err));
       }
+    } }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Все картинки'), onclick: () => {
+      hpClose();
+      setView('pictures');
     } }),
     h('button', { class: 'btn btn-s', type: 'button', text: tr('Убрать'), onclick: () => {
       IM.last = null;
