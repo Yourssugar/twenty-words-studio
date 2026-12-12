@@ -239,9 +239,10 @@ function kbArticle(a, secs) {
   }
   const acts = h('div', { class: 'row gap-s wrap yp-acts' });
   if (a.view && a.view !== S.view) {
-    acts.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть: ') + (CORE_VIEWS[a.view] || { profile: tr('Профиль'), admin: tr('Админ') }[a.view] || a.view), onclick: () => {
+    acts.append(h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть: ') + (CORE_VIEWS[a.view] || { profile: tr('Настройки'), admin: tr('Админ') }[a.view] || a.view), onclick: () => {
       closeYuna();
-      setView(a.view);
+      if (a.view === 'profile' && a.tab) openSettings(a.tab);
+      else setView(a.view);
     } }));
   }
   if (a.studio && kbFounder()) {
@@ -321,10 +322,10 @@ const QUESTS = [
     text: tr('Наверху справа плеер. Щёлкните по названию трека: там источник, радио и громкость.') },
   { id: 'chat', ch: 1, title: tr('Поздоровайтесь'), ev: 'chat:sent', view: 'chat', target: () => $('composer'),
     text: tr('Откройте Чат и напишите что-нибудь в любую комнату. "Привет" тоже считается, команда будет рада.') },
-  { id: 'profile', ch: 1, title: tr('Своё лицо'), ev: 'profile:save', view: 'profile', target: () => $('prof-save'),
+  { id: 'profile', ch: 1, title: tr('Своё лицо'), ev: 'profile:save', view: 'profile', tab: 'profile', target: () => $('prof-save'),
     text: tr('В Профиле выберите аватар или цвет и нажмите "Сохранить". Так вас узнают в чате.') },
-  { id: 'theme', ch: 1, title: tr('Своя тема'), ev: 'look:theme', view: 'profile', target: () => $('theme-list'),
-    text: tr('Там же, в Профиле, выберите тему оформления. Не понравится, вернёте "По сезону".') },
+  { id: 'theme', ch: 1, title: tr('Своя тема'), ev: 'look:theme', view: 'profile', tab: 'app', target: () => $('app-theme-list'),
+    text: tr('В Настройках, вкладка "Приложение", выберите тему. Не понравится, вернёте "Под картинку главной".') },
   { id: 'project', ch: 2, title: tr('Проект'), ev: 'project:open', view: 'projects', target: () => $('proj-list'),
     text: tr('Откройте Проекты и выберите любой проект, хоть "Черновики". Или создайте новый.') },
   { id: 'ai', ch: 2, title: tr('Спросите ассистента'), ev: 'assistant:sent', view: 'assistant', target: () => $('ai-text'),
@@ -536,9 +537,10 @@ function questDraw(praise) {
   } else {
     el.append(h('div', { class: 'yq-title', text: cur.title }), h('p', { class: 'yq-text', text: fill(cur.text, {}) }));
     el.append(h('div', { class: 'core-actions' },
-      cur.view && cur.view !== S.view ? h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Перейти'), onclick: () => {
+      cur.view && (cur.view !== S.view || (cur.tab && cur.tab !== SET.tab)) ? h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Перейти'), onclick: () => {
         closeYuna();
-        setView(cur.view);
+        if (cur.view === 'profile' && cur.tab) openSettings(cur.tab);
+        else setView(cur.view);
       } }) : null,
       h('button', { class: 'btn btn-s', type: 'button', text: tr('Пропустить'), title: tr('Шаг уйдёт в конец списка'), onclick: questSkip }),
       h('button', { class: 'b-link', type: 'button', text: tr('пауза'), onclick: questPause })));
@@ -573,6 +575,10 @@ function questDrag(handle) {
 // Рамка вокруг того, куда нажать. Не мешает нажимать: сквозь неё проходят щелчки.
 function questTarget(step) {
   if (!step) return null;
+  if (step.tab && (S.view !== step.view || SET.tab !== step.tab)) {
+    if (S.view === step.view) return document.querySelector('.set-tab[data-stab="' + step.tab + '"]');
+    return document.querySelector('.rail-btn[data-stab="' + (step.tab === 'profile' ? 'profile' : 'app') + '"]');
+  }
   if (step.view && S.view !== step.view) return document.querySelector('.rail-btn[data-view="' + step.view + '"]');
   return step.target ? step.target() : null;
 }

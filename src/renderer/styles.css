@@ -537,7 +537,7 @@ label.inline input { width: 120px; }
 
 /* ---------- Проекты ---------- */
 .proj-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.proj-main .chat-head { gap: 16px; }
+.proj-main .chat-head { gap: 16px; position: relative; z-index: 5; } /* шапка с backdrop-filter: без z-index меню "..." уходит под редактор */
 .proj-body { flex: 1; min-height: 0; display: flex; }
 .proj-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); }
 .proj-stage canvas { display: block; position: absolute; inset: 0; }
@@ -545,7 +545,53 @@ label.inline input { width: 120px; }
 .proj-tip { position: absolute; z-index: 3; max-width: 260px; padding: 6px 9px; border-radius: 6px; background: var(--panel-3); border: 1px solid var(--line); font-size: 12px; color: var(--text); white-space: pre-wrap; pointer-events: none; }
 .proj-console-btn { position: absolute; left: 12px; bottom: 12px; z-index: 2; }
 .proj-console-btn.is-over { color: #ffb4a8; border-color: rgba(229, 83, 75, .5); }
-.proj-net { margin: 0 4px; font-size: 12px; }
+.proj-net.is-on { color: var(--accent); border-color: var(--accent-edge); background: var(--accent-soft); }
+.proj-item { flex-direction: column; align-items: stretch; gap: 1px; }
+.proj-item-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.proj-more { position: relative; }
+.proj-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 190px; display: flex; flex-direction: column; padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+.proj-menu button { background: none; border: 0; border-radius: 6px; padding: 7px 10px; text-align: left; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.proj-menu button:hover { background: var(--panel-2); }
+.proj-menu button.is-danger { color: #ff8b84; }
+.proj-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 4px; }
+.proj-zoom-val { min-width: 52px; font-variant-numeric: tabular-nums; }
+.proj-topleft { position: absolute; left: 12px; top: 10px; z-index: 3; display: flex; gap: 8px; align-items: center; max-width: calc(100% - 250px); }
+.proj-viewseg { margin: 0; padding: 2px; flex: none; }
+.proj-viewseg .seg-btn { padding: 3px 12px; font-size: 12px; }
+.proj-hint { min-width: 0; padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--bg) 80%, transparent); pointer-events: none; line-height: 1.35; }
+.proj-filelist { position: absolute; left: 12px; right: 12px; top: 50px; bottom: 52px; z-index: 2; display: flex; flex-direction: column; gap: 8px; }
+.proj-search { flex: none; }
+.proj-tree { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 4px; }
+.proj-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: none; border: 0; border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; min-width: 0; }
+.proj-row:hover, .proj-row.is-hl { background: var(--panel-2); }
+.proj-row.is-on { background: var(--panel-3); box-shadow: inset 2px 0 0 var(--accent); }
+.proj-row .proj-ext { font-size: 10px; padding: 1px 5px; }
+.proj-row-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-row-dir { flex: none; color: var(--muted); font-size: 12px; }
+.proj-row-descr { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-row-size { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.proj-folder { display: flex; align-items: center; gap: 6px; padding: 7px 10px 3px; font-size: 12px; color: var(--muted); }
+.proj-folder::before { content: ""; width: 10px; height: 8px; border: 1px solid var(--muted); border-radius: 2px; opacity: .7; }
+.proj-tree-empty { padding: 14px; font-size: 13px; color: var(--muted); }
+.proj-code-wrap { flex: 1; min-height: 240px; display: flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.proj-code-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.proj-gutter { flex: none; min-width: 34px; padding: 8px 8px 60px 10px; overflow: hidden; text-align: right; white-space: pre; user-select: none; color: var(--muted); opacity: .6; border-right: 1px solid var(--line); font: 13px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace; }
+.proj-code-wrap .proj-code, .proj-code-wrap .proj-code:focus { min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 8px 10px; }
+.proj-hint.is-active { color: var(--accent); border: 1px solid var(--accent-edge); background: var(--accent-soft); }
+.proj-stage-tools { position: absolute; right: 12px; top: 10px; z-index: 3; display: flex; gap: 4px; align-items: flex-start; }
+#proj-link-btn.is-on { color: var(--accent); border-color: var(--accent-edge); background: var(--accent-soft); }
+.proj-help-btn { min-width: 28px; font-weight: 700; }
+.proj-help-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 340px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+.proj-help-pop ul { padding-left: 18px; margin: 8px 0 0; }
+.proj-help-pop li { margin-bottom: 6px; }
+.proj-dirty { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.proj-dirty[hidden] { display: none; }
+.proj-split { flex: none; width: 5px; margin-right: -5px; position: relative; z-index: 2; cursor: col-resize; }
+.proj-split:hover { background: var(--accent-edge); }
+body.is-col-resize, body.is-col-resize * { cursor: col-resize !important; user-select: none; }
+.proj-body.is-wide .proj-stage, .proj-body.is-wide .proj-split { display: none; }
+.proj-body.is-wide .proj-file { flex: 1; width: auto !important; border-left: 0; }
+.proj-kind { margin: 12px 0 6px; }
 .proj-file { width: 460px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; overflow-y: auto; }
 .proj-help ul { padding-left: 18px; margin: 8px 0; }
 .proj-help li { margin-bottom: 6px; }
@@ -1252,3 +1298,198 @@ html[data-motion="off"] .yq-ring { animation: none; transition: none; }
 .pc-cap { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
 .pc-big { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 8px; background: var(--panel-2); }
 .pc-prompt { white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- темы приложения: фон страниц, панели, вкладки настроек ----------
+   Тема приложения (themes.js, APP_THEMES) задаёт цвета и html[data-deco]: подсветку и узор
+   на фоне разделов. Главная не трогается: у неё своя картинка. html.app-glass делает панели
+   полупрозрачными, html.no-page-deco выключает фон (настройка "Подсветка, узор и значок"). */
+
+:root {
+  --accent-alt: oklch(from var(--accent) l c calc(h + 50));
+  --page-deco: none;
+  --view-mark: none;
+  --glow-a: color-mix(in srgb, var(--accent) 15%, transparent);
+  --glow-b: color-mix(in srgb, var(--accent-alt) 11%, transparent);
+  --fade: linear-gradient(transparent 0, color-mix(in srgb, var(--bg) 92%, transparent) 70%);
+  --card-bg: linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, #ffffff), var(--panel) 70%);
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), 0 14px 34px -22px rgba(0, 0, 0, .8);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+html[data-deco="glow"] {
+  --page-deco:
+    radial-gradient(900px 540px at 100% 0%, var(--glow-a), transparent 65%),
+    radial-gradient(760px 480px at 0% 100%, var(--glow-b), transparent 65%);
+}
+html[data-deco="grid"] {
+  --page-deco:
+    radial-gradient(900px 540px at 100% 0%, var(--glow-a), transparent 65%),
+    var(--fade),
+    linear-gradient(color-mix(in srgb, var(--accent) 6%, transparent) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, transparent) 1px, transparent 1px) 0 0 / 32px 32px;
+}
+html[data-deco="aurora"] {
+  --page-deco:
+    radial-gradient(60% 55% at 88% -8%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%),
+    radial-gradient(48% 50% at 52% -18%, color-mix(in srgb, var(--accent-alt) 20%, transparent), transparent 70%),
+    radial-gradient(50% 45% at -6% 108%, color-mix(in srgb, var(--accent-alt) 13%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 70% 110%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
+}
+html[data-deco="dots"] {
+  --page-deco:
+    radial-gradient(860px 520px at 100% 0%, var(--glow-a), transparent 65%),
+    radial-gradient(700px 460px at 0% 100%, var(--glow-b), transparent 65%),
+    var(--fade),
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1.7px) 0 0 / 22px 22px;
+}
+html[data-deco="lines"] {
+  --page-deco:
+    radial-gradient(820px 520px at 100% 0%, var(--glow-a), transparent 65%),
+    radial-gradient(700px 460px at 0% 100%, var(--glow-b), transparent 65%),
+    var(--fade),
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 1px, transparent 1px 16px);
+}
+html[data-app="terminal"] {
+  --page-deco:
+    radial-gradient(900px 540px at 100% 0%, var(--glow-a), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 3px);
+}
+
+/* Фон разделов, кроме главной: значок раздела, подсветка и узор темы. */
+.view:not(.view-home) {
+  background: var(--view-mark) right 40px bottom 32px / 320px 320px no-repeat, var(--page-deco), var(--bg);
+}
+html.no-page-deco .view:not(.view-home) { background: var(--bg); }
+
+/* Шапки чатов и боковые панели пропускают фон. */
+.chat-head { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(10px); }
+.side { background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 100%, transparent), color-mix(in srgb, var(--panel) 90%, var(--bg))); }
+html.app-glass .side,
+html.app-glass .ai-notes,
+html.app-glass .proj-file { background: color-mix(in srgb, var(--panel) 74%, transparent); backdrop-filter: blur(16px) saturate(1.15); }
+.side-title { letter-spacing: .01em; }
+.item { transition: background .15s, color .15s; }
+.item.is-on { background: linear-gradient(90deg, var(--accent-soft), color-mix(in srgb, var(--panel-3) 60%, transparent)); box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Карточки и плитки. */
+.card, .tile, .pool {
+  background: var(--card-bg);
+  border-color: color-mix(in srgb, var(--line) 90%, transparent);
+  box-shadow: var(--card-shadow);
+}
+.card { border-radius: 12px; transition: border-color .2s; }
+.card:hover { border-color: color-mix(in srgb, var(--line) 60%, var(--accent-edge)); }
+html.app-glass .card,
+html.app-glass .tile { background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px) saturate(1.15); }
+.card h2 { display: flex; align-items: center; gap: 9px; }
+.card h2::before {
+  content: ""; flex: none; width: 7px; height: 7px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.tool { transition: border-color .2s, transform .2s; }
+.tool:hover { border-color: var(--accent-edge); transform: translateY(-1px); }
+.pc-card { transition: border-color .2s, transform .2s; }
+.pc-card:hover { transform: translateY(-1px); }
+
+/* Заголовок страницы с полоской цвета темы. */
+.page > h1, .set-head h1, .contrib-head h1 { font-size: 26px; font-weight: 650; letter-spacing: -.005em; }
+.page > h1::after, .set-head h1::after, .contrib-head h1::after {
+  content: ""; display: block; width: 44px; height: 3px; margin-top: 8px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-alt));
+}
+.page > h1 + .muted { margin-top: 10px; }
+
+/* Левая панель разделов. */
+.rail { background: linear-gradient(180deg, color-mix(in srgb, var(--rail) 88%, var(--accent)) 0, var(--rail) 120px, var(--rail)); }
+.rail-btn { transition: background .15s, color .15s; }
+.rail-btn.is-on {
+  background: linear-gradient(180deg, var(--accent-soft), color-mix(in srgb, var(--accent) 4%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.rail-btn.is-on .ico svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.rail-btn.is-on::before { box-shadow: 0 0 10px var(--accent); }
+.rail-set { margin-bottom: 2px; }
+
+/* Полоса заголовка: тонкая линия цвета темы снизу. */
+.titlebar { position: relative; }
+.titlebar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 45%, transparent) 30%, color-mix(in srgb, var(--accent-alt) 35%, transparent) 70%, transparent);
+}
+
+/* Кнопки и поля. */
+.btn { transition: background .15s, border-color .15s, box-shadow .15s, transform .1s; }
+.btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--line) 50%, var(--accent-edge)); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn-accent { background: linear-gradient(180deg, var(--accent-2), var(--accent)); box-shadow: 0 8px 20px -12px var(--accent); }
+.btn-accent:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 80%, #ffffff), var(--accent-2)); box-shadow: 0 10px 24px -10px var(--accent); border-color: var(--accent); }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+input, select, textarea { transition: border-color .15s, box-shadow .15s; }
+.seg-btn { transition: background .15s, color .15s; }
+.seg-btn.is-on { box-shadow: 0 1px 3px rgba(0, 0, 0, .35), inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--panel-3) 60%, var(--accent)); background-clip: padding-box; }
+.modal-card { box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04); }
+.ai-msg.is-user { background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 92%, var(--accent)), var(--panel-2)); }
+
+/* Шрифт заголовков для темы "Терминал". */
+html.app-mono h1, html.app-mono h2, html.app-mono .side-title, html.app-mono .chat-title,
+html.app-mono .set-tab, html.app-mono .rail-btn, html.app-mono .tb-title { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; }
+
+/* ---------- настройки: вкладки ---------- */
+
+.set-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; max-width: 980px; margin-bottom: 6px; }
+.set-head h1 { margin: 0; }
+.set-tabs {
+  display: flex; gap: 4px; padding: 4px; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+}
+.set-tab {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 9px;
+  background: none; color: var(--muted); cursor: pointer; font-weight: 500;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.set-tab .ico svg { width: 18px; height: 18px; }
+.set-tab:hover { color: var(--text); background: var(--panel-2); }
+.set-tab.is-on { color: var(--accent-ink); background: linear-gradient(180deg, var(--accent-2), var(--accent)); box-shadow: 0 8px 18px -10px var(--accent); }
+.set-pane { max-width: 980px; }
+.set-lead { margin: 10px 0 20px; }
+
+/* Плитки тем приложения: маленький макет окна. */
+.app-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin: 4px 0 16px; }
+.app-tile {
+  display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left;
+  padding: 7px 7px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2);
+  cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.app-tile:hover { border-color: var(--accent-edge); transform: translateY(-1px); }
+.app-tile.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 10px 24px -14px var(--accent); }
+.app-mini {
+  position: relative; display: block; height: 76px; border-radius: 8px; overflow: hidden; border: 1px solid var(--tl);
+  background:
+    radial-gradient(120% 95% at 100% 0%, color-mix(in srgb, var(--tc) 30%, transparent), transparent 60%),
+    radial-gradient(90% 85% at 0% 100%, color-mix(in srgb, var(--ta) 22%, transparent), transparent 60%),
+    var(--tg);
+}
+.app-tile[data-deco="none"] .app-mini { background: var(--tg); }
+.app-tile[data-deco="grid"] .app-mini::before,
+.app-tile[data-deco="dots"] .app-mini::before,
+.app-tile[data-deco="lines"] .app-mini::before { content: ""; position: absolute; inset: 0; }
+.app-tile[data-deco="grid"] .app-mini::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--tc) 14%, transparent) 1px, transparent 1px) 0 0 / 10px 10px,
+    linear-gradient(90deg, color-mix(in srgb, var(--tc) 14%, transparent) 1px, transparent 1px) 0 0 / 10px 10px;
+}
+.app-tile[data-deco="dots"] .app-mini::before { background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--tc) 35%, transparent) 1px, transparent 1.6px) 0 0 / 8px 8px; }
+.app-tile[data-deco="lines"] .app-mini::before { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tc) 14%, transparent) 0 1px, transparent 1px 7px); }
+.app-tile[data-app="match"] .app-mini {
+  background: linear-gradient(color-mix(in srgb, var(--tg) 40%, transparent), color-mix(in srgb, var(--tg) 40%, transparent)), var(--tb, none) center / cover no-repeat, var(--tg);
+}
+.app-mini i { position: absolute; display: block; }
+.am-rail { left: 0; top: 0; bottom: 0; width: 17px; background: color-mix(in srgb, var(--tg) 55%, #000000); border-right: 1px solid var(--tl); }
+.am-rail::after { content: ""; position: absolute; left: 4px; top: 10px; width: 8px; height: 8px; border-radius: 2px; background: var(--tc); box-shadow: 0 0 6px var(--tc); }
+.am-card { left: 27px; right: 10px; top: 12px; height: 38px; border-radius: 6px; background: color-mix(in srgb, var(--tp) 88%, transparent); border: 1px solid var(--tl); }
+.am-card b { display: block; height: 5px; margin: 9px 8px 0; border-radius: 3px; background: var(--tp2); }
+.am-card b + b { width: 45%; margin-top: 6px; }
+.am-dot { right: 12px; bottom: 9px; width: 28px; height: 9px; border-radius: 5px; background: var(--tc); box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 70%, transparent); }
+.app-tile .theme-name { margin-top: 2px; }

@@ -49,8 +49,8 @@ function pcRender() {
   if (!pcReady()) {
     box.append(h('div', { class: 'log-empty' },
       h('div', { text: tr('Модель для картинок не скачана.') }),
-      h('div', { class: 'muted', text: tr('Профиль, "Голосовой помощник", блок "Картинки". Около 6 ГБ, рисует на этом компьютере.') }),
-      h('div', {}, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть Профиль'), onclick: () => setView('profile') }))));
+      h('div', { class: 'muted', text: tr('Настройки, Нейросети, "Голосовой помощник", блок "Картинки". Около 6 ГБ, рисует на этом компьютере.') }),
+      h('div', {}, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть настройки'), onclick: () => openSettings('ai', 'helper-card') }))));
     return;
   }
   const ta = h('textarea', { id: 'pc-text', rows: '3', maxlength: '1500', placeholder: tr('Что нарисовать. Например: рыжий кот в скафандре на Луне, в стиле комикса') });
@@ -83,7 +83,7 @@ function pcRender() {
       h('div', { class: 'row gap-s pc-row' }, shape, h('div', { class: 'grow' }),
         h('button', { class: 'btn btn-accent', type: 'button', id: 'pc-go', text: tr('Нарисовать'), onclick: pcGo })),
       improve,
-      can ? null : h('p', { class: 'muted small', text: tr('Модель лучше понимает описание по-английски. Чтобы русское описание переводилось само, скачайте модель помощника 2B или 4B в Профиле.') }),
+      can ? null : h('p', { class: 'muted small', text: tr('Модель лучше понимает описание по-английски. Чтобы русское описание переводилось само, скачайте модель помощника 2B или 4B в настройках нейросетей.') }),
       h('div', { id: 'pc-job' }),
       h('div', { id: 'pc-used', class: 'muted small' })),
     h('div', { id: 'pc-grid', class: 'pc-grid' }));

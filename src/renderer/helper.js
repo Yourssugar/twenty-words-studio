@@ -10,7 +10,7 @@
 //      вместе со списком инструментов. Модель выбирает инструмент и его параметры.
 //   3. Инструмент выполняется здесь. Сообщения и запуск программ каждый раз подтверждает
 //      человек, папки только создаются, удалять помощник ничего не умеет.
-//   4. Короткий ответ показывается и читается вслух (голос озвучки из Профиля).
+//   4. Короткий ответ показывается и читается вслух (голос озвучки из настроек нейросетей).
 // Чтобы не ждать второго ответа модели, после инструмента говорим готовую фразу.
 
 const HP = {
@@ -38,27 +38,27 @@ const HP_MIC = '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 
 
 const HP_ERRORS = {
   helper_unsupported: tr('Помощник работает только в Windows 10 и 11 (64 бита).'),
-  helper_no_model: tr('Модель помощника не скачана. Профиль, "Голосовой помощник".'),
+  helper_no_model: tr('Модель помощника не скачана. Настройки, Нейросети, "Голосовой помощник".'),
   helper_start_failed: tr('Модель не запустилась. Попробуйте меньше видеопамяти или только процессор.'),
   helper_failed: tr('Модель не ответила. Попробуйте ещё раз.'),
   helper_vcredist: tr('Движку не хватает библиотек Windows. Установите Microsoft Visual C++ Redistributable (x64) с сайта Microsoft и позовите помощника снова.'),
   helper_too_long: tr('Слишком длинный разговор. Начните заново.'),
   helper_unpack: tr('Не получилось распаковать движок. Нужна Windows 10 или новее.'),
-  helper_no_perm: tr('Это помощнику пока не разрешено. Профиль, "Голосовой помощник".'),
+  helper_no_perm: tr('Это помощнику пока не разрешено. Настройки, Нейросети, "Голосовой помощник".'),
   helper_app_missing: tr('Файла программы больше нет на месте. Добавьте её в список заново.'),
   helper_app_failed: tr('Windows не смогла запустить программу.'),
   helper_bad_name: tr('Такое имя папки Windows не примет.'),
   helper_apps_full: tr('В списке уже 40 программ.'),
-  helper_no_root: tr('Доверенная папка не выбрана. Профиль, "Голосовой помощник".'),
-  helper_root_missing: tr('Доверенной папки больше нет на месте. Выберите её заново в Профиле.'),
+  helper_no_root: tr('Доверенная папка не выбрана. Настройки, Нейросети, "Голосовой помощник".'),
+  helper_root_missing: tr('Доверенной папки больше нет на месте. Выберите её заново в настройках нейросетей.'),
   helper_root_drive: tr('Целый диск выбрать нельзя. Создайте для помощника отдельную папку.'),
   helper_root_home: tr('Всю папку пользователя выбрать нельзя. Лучше отдельную папку, например в Документах.'),
   helper_root_system: tr('Системные папки и папки программ выбрать нельзя.'),
-  helper_need_4b: tr('Это умеет только модель 4B. Её можно скачать и выбрать в Профиле.'),
-  images_not_installed: tr('Модель для картинок не скачана. Профиль, "Голосовой помощник", блок "Картинки".'),
+  helper_need_4b: tr('Это умеет только модель 4B. Её можно скачать и выбрать в настройках нейросетей.'),
+  images_not_installed: tr('Модель для картинок не скачана. Настройки, Нейросети, "Голосовой помощник", блок "Картинки".'),
   images_busy: tr('Уже рисую другую картинку. Подождите.'),
   images_no_prompt: tr('Непонятно, что нарисовать.'),
-  images_no_memory: tr('Для картинки не хватило памяти. Закройте игры и тяжёлые программы или включите рисование на процессоре в Профиле.'),
+  images_no_memory: tr('Для картинки не хватило памяти. Закройте игры и тяжёлые программы или включите рисование на процессоре в настройках нейросетей.'),
   images_failed: tr('Картинка не получилась. Попробуйте ещё раз.'),
   images_missing: tr('Этой картинки больше нет.'),
   helper_read_only: tr('Создавать, править и удалять файлы помощник не умеет: только находить, открывать и читать.'),
@@ -69,7 +69,7 @@ const HP_ERRORS = {
   helper_bad_time: tr('Напоминание можно поставить на время в ближайшую неделю.'),
   helper_timers_full: tr('Уже 30 таймеров и напоминаний. Отмените ненужные.'),
   helper_screenshot_failed: tr('Не получилось снять экран.'),
-  listen_not_installed: tr('Распознавание имени не скачано. Профиль, "Голосовой помощник".'),
+  listen_not_installed: tr('Распознавание имени не скачано. Настройки, Нейросети, "Голосовой помощник".'),
   tts_unpack: tr('Не получилось распаковать файлы. Нужна Windows 10 или новее.'),
   busy: tr('Уже скачивается.'),
   network: tr('Не удалось скачать: нет связи.'),
@@ -216,9 +216,7 @@ async function hpListen(opts = {}) {
   if (!HP.list || !HP.list.current) {
     if (HP.background) return;
     toast(hpErr('helper_no_model'));
-    setView('profile');
-    const card = $('helper-card');
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    openSettings('ai', 'helper-card');
     return;
   }
   hpShow();
@@ -338,7 +336,7 @@ async function hpRecDone(r) {
     hpDraw();
     if (err.code === 'local_stt') hpSay(tr('Не удалось распознать речь на компьютере. Можно написать текстом.'));
     else if (err.code === 'helper_vcredist') hpSay(hpErr(err.code));
-    else if (err.code === 'network' || err.code === 'timeout') hpSay(tr('Нет связи с сервером, речь не распознать. В Профиле можно скачать распознавание речи: тогда помощник поймёт и без сервера.'));
+    else if (err.code === 'network' || err.code === 'timeout') hpSay(tr('Нет связи с сервером, речь не распознать. В настройках нейросетей можно скачать распознавание речи: тогда помощник поймёт и без сервера.'));
     else hpSay(errText(err.code));
     return;
   }
@@ -426,7 +424,11 @@ const HP_SECTIONS = {
   pictures: 'Картинки',
   analyst: 'Аналитик',
   profile: 'Профиль',
+  settings: 'Настройки',
+  neuro: 'Нейросети',
 };
+// Профиль, Настройки и Нейросети: один раздел с тремя вкладками.
+const HP_SET_TABS = { profile: 'profile', settings: 'app', neuro: 'ai' };
 
 function hpChats() {
   const rooms = [];
@@ -457,8 +459,8 @@ function hpSystem() {
     : writer
       ? (en ? `- In the trusted folder "${root.name}" you find, open and read files. You cannot create, change, rename or delete files. Outside it you touch nothing. File names are relative to it, e.g. "Notes/ideas.txt".`
         : `- В доверенной папке "${root.name}" ты находишь, открываешь и читаешь файлы. Создавать, менять, переименовывать и удалять файлы ты не умеешь. За её пределами ничего не трогаешь. Имена файлов считаются от неё, например "Заметки/идеи.txt".`)
-      : (en ? `- In the trusted folder "${root.name}" you can only find and open files. Reading them needs the 4B model (Profile). You cannot create, change or delete files.`
-        : `- В доверенной папке "${root.name}" ты только находишь и открываешь файлы. Читать их умеет модель 4B (её выбирают в Профиле). Создавать, менять и удалять файлы ты не умеешь.`);
+      : (en ? `- In the trusted folder "${root.name}" you can only find and open files. Reading them needs the 4B model (Settings, "AI models"). You cannot create, change or delete files.`
+        : `- В доверенной папке "${root.name}" ты только находишь и открываешь файлы. Читать их умеет модель 4B (её выбирают в Настройках, вкладка "Нейросети"). Создавать, менять и удалять файлы ты не умеешь.`);
   const lines = en
     ? [
       'You are the voice helper in the Twenty Words Studio app on the user\'s computer.',
@@ -491,7 +493,7 @@ function hpSystem() {
   if (perms.apps) {
     const names = HP.apps.filter((a) => !a.missing).map((a) => a.name);
     if (names.length > HP_APPS_ENUM) lines.push(en ? 'Programs and games: any installed program by its name.' : 'Программы и игры: любая установленная, по названию.');
-    else lines.push((en ? 'Programs and games: ' : 'Программы и игры: ') + list(names, en ? 'the list is empty, programs are added in Profile' : 'список пуст, их добавляют в Профиле') + '.');
+    else lines.push((en ? 'Programs and games: ' : 'Программы и игры: ') + list(names, en ? 'the list is empty, programs are added in Settings, "AI models"' : 'список пуст, их добавляют в Настройках, вкладка "Нейросети"') + '.');
   }
   if (perms.nav && typeof PJ !== 'undefined' && PJ.loaded) {
     const titles = PJ.list.map((x) => x.title).slice(0, 30);
@@ -514,7 +516,7 @@ function hpSystem() {
   return lines.join('\n');
 }
 
-// Что помощник умеет сейчас и что включается в Профиле: для ответа на "что ты умеешь".
+// Что помощник умеет сейчас и что включается в настройках: для ответа на "что ты умеешь".
 function hpAbilities() {
   const en = LANG === 'en';
   const P = HP.s.helperPerms;
@@ -534,8 +536,8 @@ function hpAbilities() {
   if (writer && IM.list && IM.list.installed) on.push(en ? 'draw pictures by description (you write the description in English yourself); all drawn pictures are in the section "Pictures" (open_section pictures), the user can also draw there directly' : 'рисовать картинки по описанию (описание для модели ты пишешь сам по-английски); все нарисованные картинки лежат в разделе "Картинки" (open_section pictures), там же человек может рисовать сам');
   if (typeof anReady === 'function' && anReady()) on.push(en ? 'pass questions about documents and hard tasks to the Analyst (the big local AI, it answers in its own window)' : 'передавать вопросы о документах и сложные задачи Аналитику (большой локальный ИИ, отвечает в своём окне)');
   let t = (en ? 'What you can do now: ' : 'Что ты умеешь сейчас: ') + on.join('; ') + '.';
-  if (off.length) t += (en ? ' Turned off, the user can turn it on in Profile, "Voice helper": ' : ' Выключено, человек может включить в Профиле, блок "Голосовой помощник": ') + off.join('; ') + '.';
-  if (!writer) t += en ? ' Reading files and explaining code needs the 4B model (Profile).' : ' Читать файлы и объяснять код умеет модель 4B (выбирается в Профиле).';
+  if (off.length) t += (en ? ' Turned off, the user can turn it on in Settings, "AI models" tab, "Voice helper": ' : ' Выключено, человек может включить в Настройках, вкладка "Нейросети", блок "Голосовой помощник": ') + off.join('; ') + '.';
+  if (!writer) t += en ? ' Reading files and explaining code needs the 4B model (Settings, "AI models").' : ' Читать файлы и объяснять код умеет модель 4B (выбирается в Настройках, вкладка "Нейросети").';
   t += en ? ' You never create, edit or delete files: if asked, say so.' : ' Создавать, править и удалять файлы ты не умеешь никогда: если просят, так и скажи.';
   t += en ? ' You can be called with a hotkey, the button on the left, or by name if that is on.' : ' Позвать тебя можно клавишей, кнопкой слева или по имени, если это включено.';
   return t;
@@ -563,7 +565,7 @@ function hpFn(name, description, props, required) {
   return { type: 'function', function: { name, description, parameters: { type: 'object', properties: props, required: required || Object.keys(props) } } };
 }
 
-// Инструменты: только то, что разрешено в Профиле.
+// Инструменты: только то, что разрешено в настройках.
 function hpTools() {
   const p = HP.s.helperPerms;
   const out = [];
@@ -870,7 +872,8 @@ async function hpRun(name, a) {
       if (!P.nav) return HP_NOT_ALLOWED();
       const v = Object.keys(HP_SECTIONS).includes(a.section) ? a.section : Object.keys(HP_SECTIONS).find((k) => hpScore(a.section, tr(HP_SECTIONS[k])) >= 60);
       if (!v) return { ok: false, say: tr('Нет такого раздела.') };
-      setView(v);
+      if (HP_SET_TABS[v]) openSettings(HP_SET_TABS[v]);
+      else setView(v);
       return { ok: true, say: tr('Открыт раздел {0}.', tr(HP_SECTIONS[v])) };
     }
     case 'open_chat': {
@@ -1444,7 +1447,7 @@ async function hpReadChat(chat, person) {
 // ---------- память о пользователе ----------
 
 async function hpMemoryTool(action, text) {
-  if (!HP.s.helperMemory) return { ok: false, say: tr('Память выключена в Профиле.') };
+  if (!HP.s.helperMemory) return { ok: false, say: tr('Память выключена в настройках нейросетей.') };
   const list = HP.memory || [];
   if (action === 'save') {
     if (text.trim().length < 3) return { ok: false, say: tr('Непонятно, что запомнить.') };
@@ -1475,7 +1478,7 @@ async function hpMemoryTool(action, text) {
   return { ok: true, say: tr('Забыто: {0}.', scored[0].n.text.replace(/[.!?]+$/, '')) };
 }
 
-// Профиль перерисовывается, если открыт: там список заметок.
+// Настройки перерисовываются, если открыты: там список заметок.
 function hpSettingsSoon() {
   if (hpDrawTimer) return;
   hpDrawTimer = setTimeout(() => {
@@ -1901,7 +1904,7 @@ const WK = {
   ready: false, // модель распознавания загружена
   paused: false,
   hidden: false, // окно свёрнуто
-  heard: '', // последнее услышанное, для Профиля
+  heard: '', // последнее услышанное, для настроек
   fails: 0, // неудачные запуски подряд; с трёх перестаём пробовать до переключения галочки
   confirm: false, // открыто окно подтверждения от помощника: ждём "да" или "нет"
 };
@@ -2092,7 +2095,7 @@ studio.listen.onState((d) => {
   } else if (d.state === 'error' && !WK.ready) {
     // Модель не загрузилась: скорее всего, файлы испорчены.
     WK.fails = 3;
-    toast(tr('Распознавание имени не запустилось. Удалите его в Профиле и скачайте заново.'));
+    toast(tr('Распознавание имени не запустилось. Удалите его в настройках нейросетей и скачайте заново.'));
     wkStop();
   } else if (d.state === 'stopped') {
     // Процесс упал сам. Пробуем поднять, но не бесконечно.
@@ -2272,7 +2275,7 @@ function wkSettings(s) {
   return box;
 }
 
-// ---------- Профиль: голосовой помощник ----------
+// ---------- Настройки, Нейросети: голосовой помощник ----------
 
 async function hpLoad() {
   try {
@@ -2559,7 +2562,7 @@ async function imRemove() {
   hpLoad();
 }
 
-// ---------- Профиль: память ----------
+// ---------- Настройки, Нейросети: память ----------
 
 function hpMemorySettings(s) {
   const box = h('div', { class: 'field' }, h('span', { text: tr('Память') }),
@@ -2594,7 +2597,7 @@ function hpMemorySettings(s) {
   return box;
 }
 
-// ---------- Профиль: распознавание речи на компьютере ----------
+// ---------- Настройки, Нейросети: распознавание речи на компьютере ----------
 
 function whSettings(s) {
   const L = WH.list;

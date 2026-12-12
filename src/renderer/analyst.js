@@ -26,15 +26,15 @@ const AN_KEEP = 'tw.analyst.log';
 const AN_ICON = '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v6M14 3v4h4M6 3v18h6M9 11h6M9 15h3"/><circle cx="16.5" cy="17.5" r="3"/><path d="M18.7 19.7L21 22"/></svg>';
 
 const AN_ERRORS = {
-  analyst_not_installed: tr('Аналитик не скачан. Профиль, карточка "Аналитик".'),
-  analyst_no_memory: tr('Аналитику не хватило памяти. Закройте игры и тяжёлые программы или выключите видеокарту для Аналитика в Профиле и спросите снова.'),
+  analyst_not_installed: tr('Аналитик не скачан. Настройки, Нейросети, карточка "Аналитик".'),
+  analyst_no_memory: tr('Аналитику не хватило памяти. Закройте игры и тяжёлые программы или выключите видеокарту для Аналитика в настройках нейросетей и спросите снова.'),
   analyst_low_ram: tr('Аналитику нужно хотя бы 24 ГБ оперативной памяти. На этом компьютере он не запустится.'),
   analyst_failed: tr('Чтение документов прервалось. Попробуйте ещё раз.'),
   doc_big: tr('Документ слишком большой.'),
   doc_bad: tr('Документ повреждён или защищён паролем.'),
   doc_no_pdf: tr('Модуль чтения PDF не скачан. Удалите Аналитика и скачайте заново.'),
   doc_kind: tr('Такие файлы Аналитик не читает.'),
-  helper_start_failed: tr('Модель Аналитика не запустилась. Попробуйте выключить видеокарту для Аналитика в Профиле.'),
+  helper_start_failed: tr('Модель Аналитика не запустилась. Попробуйте выключить видеокарту для Аналитика в настройках нейросетей.'),
 };
 const anErr = (e) => AN_ERRORS[e && e.code] || hpErrOf(e);
 const anGb = (n) => String(Math.round(n / 1073741824)).replace('.', ',') + tr(' ГБ');
@@ -120,8 +120,8 @@ async function anSystem(root) {
   lines.push((en ? 'Now: ' : 'Сейчас: ') + anNow() + '.');
   if (!root) {
     lines.push(en
-      ? 'The user has not chosen a folder, so there are no documents. Answer as a general assistant and mention once that the folder is chosen in Profile, card "Analyst".'
-      : 'Папка с документами не выбрана, документов нет. Отвечай как обычный помощник и один раз подскажи, что папку выбирают в Профиле, карточка "Аналитик".');
+      ? 'The user has not chosen a folder, so there are no documents. Answer as a general assistant and mention once that the folder is chosen in Settings, "AI models" tab, card "Analyst".'
+      : 'Папка с документами не выбрана, документов нет. Отвечай как обычный помощник и один раз подскажи, что папку выбирают в Настройках, вкладка "Нейросети", карточка "Аналитик".');
     return lines.join('\n');
   }
   let docs = [];
@@ -375,8 +375,8 @@ function anDraw(stick) {
   if (!anReady()) {
     log.append(h('div', { class: 'log-empty' },
       h('div', { text: tr('Аналитик не скачан.') }),
-      h('div', { class: 'muted', text: tr('Это большая модель для документов, работает на этом компьютере. Скачать: Профиль, карточка "Аналитик".') }),
-      h('div', {}, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть Профиль'), onclick: () => setView('profile') }))));
+      h('div', { class: 'muted', text: tr('Это большая модель для документов, работает на этом компьютере. Скачать: Настройки, Нейросети, карточка "Аналитик".') }),
+      h('div', {}, h('button', { class: 'btn btn-s btn-accent', type: 'button', text: tr('Открыть настройки'), onclick: () => openSettings('ai', 'analyst-card') }))));
   } else if (!AN.msgs.length && !AN.live) {
     log.append(h('div', { class: 'log-empty' },
       h('div', { text: tr('Спросите о документах в доверенной папке.') }),
@@ -468,7 +468,7 @@ function anDrawHead() {
   const root = HP && HP.s ? HP.s.helperRoot : '';
   let t = '';
   if (!anReady()) t = '';
-  else if (!root) t = tr('Папка с документами не выбрана: Профиль, карточка "Аналитик".');
+  else if (!root) t = tr('Папка с документами не выбрана: Настройки, Нейросети, карточка "Аналитик".');
   else if (ix && ix.building) t = ix.total ? tr('Читаю документы: {0} из {1}', ix.done || 0, ix.total) : tr('Проверяю документы...');
   else if (ix && ix.error) t = anErr({ code: ix.error });
   else if (ix) t = tr('В поиске документов: {0}', ix.files || 0) + (ix.failed && ix.failed.length ? tr(', не прочитались: {0}', ix.failed.length) : '');
@@ -513,7 +513,7 @@ async function anFromHelper(question) {
   return { ok: true, say: tr('Вопрос у Аналитика. Ответ появится в его окне.') };
 }
 
-// ---------- Профиль ----------
+// ---------- Настройки, вкладка "Нейросети" ----------
 
 async function anLoad() {
   try {
@@ -673,8 +673,7 @@ async function anRemove() {
       if (!pane.hidden) anOpen();
     }).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
   }
-  const me = document.querySelector('.rail-me');
-  if (me) me.addEventListener('click', anLoad);
+  for (const b of document.querySelectorAll('.rail-me, .rail-set')) b.addEventListener('click', anLoad);
   const form = $('an-composer');
   const ta = $('an-text');
   if (form && ta) {

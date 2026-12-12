@@ -32,7 +32,7 @@ const KB_BUILTIN_EN = {
 - Bugs: found a bug in the app or on the site, write here.
 - Browser: a separate window with tabs, the studio site and channel.
 - Tools: forge editors (graphics, sound, editing and others).
-- Profile: name, avatar, theme, settings, rules.
+- Profile and Settings (bottom left): name and avatar, theme and how the app works, AI models on this computer.
 
 If you forgot something, press F1 or the "Yuna" button on Home and search by a word.`,
   },
@@ -44,7 +44,7 @@ If you forgot something, press F1 or the "Yuna" button on Home and search by a w
 - Say hello in Chat, the "Workspace" room.
 - Look at Home: graph branches hold ideas and tasks, each card has its own discussion.
 - Open Contribution and read how to submit reports: they earn points.
-- Pick a theme for your mood: Profile, "Appearance".
+- Pick a theme for your mood: Settings, "App" tab, "App theme".
 
 Yuna can give a short tutorial: twelve steps, about five minutes. Each step counts only when you do it yourself. To start: the "Yuna" button on Home, "Tutorial" tab.`,
   },
@@ -81,7 +81,7 @@ The feed can be collapsed with the "hide" button, leaving a "Team feed" tab. The
     title: 'How to discuss in a topic',
     body: `Open a card: the discussion field is at the bottom, like in chat. All members see the messages.
 
-You can send a project snapshot to a topic: the "Project" button in the discussion or "To topic" in Projects. Others will open it, run it and can take a copy.
+You can send a project snapshot to a topic: the "Project" button in the discussion or "Share" in Projects. Others will open it, run it and can take a copy.
 
 The number on the "Home" button on the left: how many unread messages there are across all topics.`,
   },
@@ -107,7 +107,7 @@ A click opens an image full screen, arrows flip through them.`,
   },
   'chat-notify': {
     title: 'Notifications',
-    body: `When the window is minimized or not focused, a Windows notification comes for new messages. To turn it off: Profile, notification settings.
+    body: `When the window is minimized or not focused, a Windows notification comes for new messages. To turn it off: Settings, "App" tab, "Notifications".
 
 During focus with "Do not disturb" checked there are no notifications or sounds.`,
   },
@@ -115,26 +115,28 @@ During focus with "Do not disturb" checked there are no notifications or sounds.
     title: 'What a project is',
     body: `A project is a personal set of text files: html, css, js, json, md, txt, svg. Images and sound do not go here, Materials is for them.
 
-- "New project" on the left.
-- Double-clicking an empty spot on the graph creates a file. Folders with a slash, for example css/style.css.
-- Shift and drag from file to file: a link. Only you see links and descriptions.
-- The editor is on the right: Ctrl+S saves, Tab inserts two spaces.
+- "New project" on the left. The "Site" template creates index.html, style.css and script.js right away, already linked.
+- Double-clicking an empty spot on the field creates a file. Folders with a slash, for example css/style.css.
+- A link: the "Link files" button on the field and a click on two files, or Shift and drag from file to file. Linked files go to chat together with the selected one. Only you see links and descriptions.
+- "?" in the corner of the field: a short help. "Show all" brings all files back on screen.
+- The editor is on the right: text saves itself after a couple of seconds, Ctrl+S right away, Tab inserts two spaces. A colored dot on a file: there are unsaved changes. Drag the editor's left edge to change its width, "Expand" makes it full width.
+- Rename or delete a project: the "..." button in the header.
 
 Everyone has the "Черновики" (drafts) project: code pieces from the assistant land there with the "to drafts" button.`,
   },
   'proj-run': {
     title: 'Running and the console',
-    body: `"Run" opens the project as a website in a separate window, starting from index.html. CSS, JS modules and loading your own json work.
+    body: `"Run" opens the project as a website in a separate window, starting from index.html (that file has a "start" badge on the field). CSS, JS modules and loading your own json work.
 
-The run window is closed off from the computer's files, the app and the studio server. Network is off by default, it is turned on with the project's "network" checkbox. F5 restarts, F12 opens developer tools.
+The run window is closed off from the computer's files, the app and the studio server. Internet is off by default, it is turned on with the "Internet: off" button in the project header. F5 restarts, F12 opens developer tools.
 
 The run console shows console.log, errors and blocked requests. "Errors to chat" sends them to the assistant along with the open file.`,
   },
   'proj-share': {
     title: 'Sharing a project',
-    body: `The "To topic" button sends a project snapshot to a card on Home. A snapshot is the project as it is right now: your later edits will not appear in it.
+    body: `The "Share" button sends a project snapshot to a card on Home. A snapshot is the project as it is right now: your later edits will not appear in it.
 
-Others open the snapshot, run it without network and take a copy with the "Take a copy" button. In the copy you can change anything.`,
+Others open the snapshot, run it without internet and take a copy with the "Take a copy" button. In the copy you can change anything.`,
   },
   'ai-chats': {
     title: 'Chats with models',
@@ -223,7 +225,7 @@ A founder replies in the same ticket and makes a decision: visual bug, vulnerabi
 
 When a new tool version comes out, an "Update" button appears. One you do not need can be deleted.
 
-If a tool asks for the camera or microphone, the app will ask for permission and can remember the answer. To change the decision: Profile, "Windows and graphics card", "Camera and microphone in tools".`,
+If a tool asks for the camera or microphone, the app will ask for permission and can remember the answer. To change the decision: Settings, "App" tab, "Windows and graphics card", "Camera and microphone in tools".`,
   },
   'tools-browser': {
     title: 'Built-in browser',
@@ -258,11 +260,11 @@ Keyboard media keys work.`,
   },
   'prof-look': {
     title: 'Profile and appearance',
-    body: `Profile: name in chat, avatar and color, password change, interface language. The "Save" button under the avatar.
+    body: `Profile (the avatar button at the bottom left): name in chat, avatar and color, password, recovery email, rules. The "Save" button under the avatar.
 
-Appearance: theme (by season or any from the list), seasonal particles, animations, interface scale from 90 to 125%.
+Settings (the gear button), "App" tab: app theme for all sections, home picture (by season or any from the list) and its particles, animations, scale from 90 to 125%, notifications, music and sounds, windows and graphics card, camera and microphone for tools, language.
 
-Music and sounds, windows and graphics card, camera and microphone for tools: in the same place, below.`,
+"AI models" tab: voice helper, pictures, Analyst and voices for reading aloud. Everything runs on this computer and is downloaded only if you want it.`,
   },
   'prof-yuna': {
     title: 'Yuna: what she remembers',
@@ -272,11 +274,11 @@ She remembers: what to call you, visits, minutes in sections, day streak, focus 
 
 The memory is stored on the server, encrypted with your password: neither the server nor the founders can read it.
 
-Settings are in Profile, the "Yuna" card: how often, how she looks, name, "Forget everything". Any chat topic can be turned off with the "don't remind me about this" button.`,
+Settings: "App" tab, the "Yuna" card: how often, how she looks, name, "Forget everything". Any chat topic can be turned off with the "don't remind me about this" button.`,
   },
   'prof-privacy': {
     title: 'Privacy',
-    body: `What is stored on the server, in the cloud and on the computer, who gets data and how to delete it: Profile, "App" card, "Privacy". Font and library licenses are there too.
+    body: `What is stored on the server, in the cloud and on the computer, who gets data and how to delete it: Settings, "App" tab, "Language and server" card, "Privacy". Font and library licenses are there too.
 
 Do not tell anyone your studio password, not even the founders: they do not need it. If you forgot it, use "Forgot password?" on the sign-in screen (needs a confirmed email in Profile) or ask a founder for a reset code.`,
   },

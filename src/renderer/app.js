@@ -160,6 +160,9 @@ const ICONS = {
   box: '<svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg>',
   bug: '<svg viewBox="0 0 24 24"><path d="M8 8a4 4 0 0 1 8 0M7 9h10v5a5 5 0 0 1-10 0zM12 9v10M3 12h4M17 12h4M4 7l3 2M20 7l-3 2M4 18l3-2M20 18l-3-2"/></svg>',
   spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/><circle cx="12" cy="12" r="6.4"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg>',
+  chip: '<svg viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>',
 };
 function icons(root = document) {
   for (const el of root.querySelectorAll('[data-ico]')) el.innerHTML = ICONS[el.dataset.ico] || '';
@@ -389,7 +392,7 @@ function setView(view) {
   if (S.view === 'projects' && view !== 'projects' && typeof flushDraft === 'function') flushDraft();
   S.view = view;
   setTitleSection(view);
-  for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('is-on', b.dataset.view === view);
+  for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('is-on', b.dataset.view === view && setRailOn(b));
   for (const p of document.querySelectorAll('[data-view-pane]')) {
     const was = p.hidden;
     p.hidden = p.dataset.viewPane !== view;
@@ -405,6 +408,7 @@ function setView(view) {
   if (view === 'tools' && typeof openTools === 'function') openTools();
   if (view === 'admin') loadAdmin();
   if (view === 'profile') renderProfile();
+  if (typeof paintViewMark === 'function') paintViewMark();
   if (view === 'assistant' && typeof openAssistant === 'function') openAssistant();
   if (view === 'projects' && typeof openProjects === 'function') openProjects();
   if (view === 'contrib' && typeof openContrib === 'function') openContrib();
@@ -417,7 +421,12 @@ function setView(view) {
     $('composer-text').focus();
   }
 }
-for (const b of document.querySelectorAll('.rail-btn[data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+for (const b of document.querySelectorAll('.rail-btn[data-view]')) {
+  b.addEventListener('click', () => {
+    if (b.dataset.stab) return openSettings(b.dataset.stab === 'app' && SET.tab === 'ai' ? 'ai' : b.dataset.stab);
+    setView(b.dataset.view);
+  });
+}
 
 function setStatus(status) {
   S.status = status;
@@ -1229,11 +1238,56 @@ function renderAdminInvites(invites) {
   }
 }
 
-// ---------- профиль ----------
+// ---------- настройки: Профиль, Приложение, Нейросети ----------
+
+// Последняя открытая вкладка запоминается: кнопка "Настройки" слева открывает её снова.
+const SET = { tab: ['profile', 'app', 'ai'].includes(localStorage.getItem('setTab')) ? localStorage.getItem('setTab') : 'app' };
+const SET_TABS = { profile: tr('Профиль'), app: tr('Приложение'), ai: tr('Нейросети') };
+
+// Кнопка "Профиль" (аватар) горит на своей вкладке, "Настройки" на двух других.
+function setRailOn(b) {
+  if (!b.dataset.stab) return true;
+  return b.dataset.stab === 'profile' ? SET.tab === 'profile' : SET.tab !== 'profile';
+}
+
+function setTab(tab) {
+  if (!SET_TABS[tab]) tab = 'app';
+  SET.tab = tab;
+  localStorage.setItem('setTab', tab);
+  for (const b of document.querySelectorAll('.set-tab')) {
+    b.classList.toggle('is-on', b.dataset.stab === tab);
+    b.setAttribute('aria-selected', String(b.dataset.stab === tab));
+  }
+  for (const p of document.querySelectorAll('[data-spane]')) {
+    const was = p.hidden;
+    p.hidden = p.dataset.spane !== tab;
+    if (was && !p.hidden && typeof fadeIn === 'function') fadeIn(p);
+  }
+  if (S.view === 'profile') {
+    for (const b of document.querySelectorAll('.rail-btn[data-stab]')) b.classList.toggle('is-on', setRailOn(b));
+    const sec = $('tb-section');
+    if (sec) sec.textContent = SET_TABS[tab];
+  }
+  if (tab === 'ai' && typeof anLoad === 'function') anLoad();
+  if (typeof paintViewMark === 'function') paintViewMark();
+}
+
+// Открыть нужную вкладку настроек и, если надо, прокрутить к карточке.
+function openSettings(tab, cardId) {
+  SET.tab = SET_TABS[tab] ? tab : 'app';
+  if (S.view !== 'profile') setView('profile');
+  else setTab(SET.tab);
+  if (cardId) {
+    const card = $(cardId);
+    if (card) setTimeout(() => card.scrollIntoView({ behavior: motionLevel() === 'off' ? 'auto' : 'smooth', block: 'start' }), 60);
+  }
+}
+for (const b of document.querySelectorAll('.set-tab')) b.addEventListener('click', () => setTab(b.dataset.stab));
 
 let draftAvatar = null;
 
 async function renderProfile() {
+  setTab(SET.tab);
   if (!S.me) return;
   draftAvatar = { ...(S.me.avatar || { type: 'letter', color: COLORS[0] }) };
   $('prof-name').value = S.me.name;
@@ -1242,6 +1296,7 @@ async function renderProfile() {
   renderAvatarPicker();
   const s = await call(studio.settings.get());
   renderThemes(s.theme);
+  renderAppThemes(s.appTheme);
   renderLookSettings(s);
   if (typeof renderCoreSettings === 'function') renderCoreSettings();
   $('set-notify').checked = s.notifications;
@@ -1342,12 +1397,43 @@ function renderThemes(current) {
       applyTheme(o.id);
       await call(studio.settings.set({ theme: o.id }));
       renderThemes(o.id);
+      renderAppThemes(APP_THEME_ID); // "Под картинку главной" показывает новые цвета
       if (typeof questHit === 'function') questHit('look:theme');
     } },
       h('span', { class: 'theme-thumb', style: `--tb:${t.bg ? `url("../assets/themes/${t.thumb || t.bg}.webp")` : 'none'};--tc:${t.vars['--accent']};--tg:${t.vars['--bg']}` }),
       h('span', { class: 'theme-name', text: o.name }),
       o.sub ? h('span', { class: 'theme-sub', text: tr('сейчас: ') + o.sub }) : null,
     );
+    box.append(tile);
+  }
+}
+
+// Плитки тем приложения: маленький макет окна в цветах темы.
+function renderAppThemes(current) {
+  const box = $('app-theme-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const pic = resolveTheme(document.documentElement.dataset.theme || 'auto');
+  for (const a of APP_THEMES) {
+    const v = appThemeVars(a, pic);
+    const thumb = a.id === 'match' && pic.bg ? `;--tb:url("../assets/themes/${pic.thumb || pic.bg}.webp")` : '';
+    const tile = h('button', { class: 'app-tile' + (a.id === (current || 'match') ? ' is-on' : ''), type: 'button',
+      style: `--tg:${v['--bg']};--tp:${v['--panel']};--tp2:${v['--panel-2']};--tl:${v['--line']};--tc:${v['--accent']};--ta:${a.alt || v['--accent']}` + thumb,
+      dataset: { deco: a.deco || 'glow', app: a.id },
+      onclick: async () => {
+        applyTheme(document.documentElement.dataset.theme || 'auto', a.id);
+        try {
+          await call(studio.settings.set({ appTheme: a.id }));
+        } catch {}
+        renderAppThemes(a.id);
+        if (typeof questHit === 'function') questHit('look:theme');
+      } },
+      h('span', { class: 'app-mini' },
+        h('i', { class: 'am-rail' }),
+        h('i', { class: 'am-card' }, h('b'), h('b')),
+        h('i', { class: 'am-dot' })),
+      h('span', { class: 'theme-name', text: a.name }),
+      a.id === 'match' ? h('span', { class: 'theme-sub', text: tr('сейчас: ') + pic.name }) : null);
     box.append(tile);
   }
 }
@@ -1396,7 +1482,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   try {
     await loadExtraThemes();
     const s = await call(studio.settings.get());
-    applyTheme(s.theme);
+    applyTheme(s.theme, s.appTheme);
     initLook(s);
   } catch {
     applyTheme('auto');

@@ -16,6 +16,15 @@ const PJ = {
   consoleOpen: false,
   running: new Set(), // ключи открытых окон запуска
   pending: null, // что открыть при входе в раздел: { project, file } или { snap }
+  menu: null, // открытое меню "..." в шапке
+  helpPop: null, // открытая справка "?" на поле
+  linkMode: false, // режим "Связать файлы": щелчок по двум файлам
+  saveTimer: 0, // автосохранение после паузы в наборе
+  refreshMeta: null, // обновить строку под редактором (размер, "не сохранено")
+  wide: false, // редактор во всю ширину, поле скрыто
+  viewMode: localStorage.getItem('projView') === 'list' ? 'list' : 'graph', // поле со связями или список файлов
+  query: '', // поиск в списке файлов
+  listIdx: 0, // выделенная стрелками строка списка
 };
 
 const PG = {
@@ -29,6 +38,7 @@ const PG = {
   hover: 0,
   mouse: null,
   boxes: new Map(), // id файла -> {x, y, w, h} на экране
+  linkFrom: 0, // в режиме связывания: первый выбранный файл
   needFit: false, // подогнать масштаб, как только станет известен размер поля
 };
 
@@ -53,6 +63,24 @@ const runKey = () => (PJ.cur ? (PJ.cur.snap ? 's' : 'p') + PJ.cur.id : '');
 const isOwn = () => PJ.cur && !PJ.cur.snap;
 const fileById = (id) => (PJ.cur ? PJ.cur.fileList.find((f) => f.id === id) : null);
 const textBytes = (s) => new TextEncoder().encode(s).length;
+
+// "1 файл", "3 файла", "7 файлов".
+function filesWord(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return tr('{0} файл', n);
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return tr('{0} файла', n);
+  return tr('{0} файлов', n);
+}
+
+// С какого файла начнётся запуск. Повторяет pickStart из main/runner.js.
+function startPath(p) {
+  if (!p || !p.fileList) return '';
+  const paths = p.fileList.map((f) => f.path);
+  if (paths.includes('index.html')) return 'index.html';
+  const html = paths.filter((x) => /\.html?$/i.test(x)).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  return html[0] || '';
+}
 
 // Язык блока кода -> расширение файла.
 function extForLang(lang) {
@@ -82,6 +110,9 @@ function pjSyncListEntry(p) {
   if (i >= 0) PJ.list[i] = { ...PJ.list[i], ...entry };
   else PJ.list.unshift(entry);
 }
+
+// Время с сервера: секунды, миллисекунды или строка ISO.
+const msOf = (v) => (typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v || '') || 0);
 
 const draftsId = () => (PJ.list.find((p) => p.kind === 'drafts') || {}).id;
 
@@ -155,6 +186,8 @@ async function selectProject(id, fileId) {
   await flushDraft();
   const p = await pjFull(id, true);
   PJ.cur = p;
+  PJ.linkMode = false;
+  PG.linkFrom = 0;
   if (typeof questHit === 'function') questHit('project:open');
   PJ.sel = fileId || 0;
   PJ.draft = null;
@@ -167,6 +200,8 @@ async function openSnap(id) {
   const sn = await call(studio.projects.snap(id));
   // В снимке у файлов нет своих id: нумеруем по порядку, связи хранятся номерами.
   const files = sn.files.map((f, i) => ({ id: i + 1, path: f.path, body: f.body, descr: f.descr, x: f.x, y: f.y }));
+  PJ.linkMode = false;
+  PG.linkFrom = 0;
   PJ.cur = { id: sn.id, snap: true, title: sn.title, owner: sn.owner, created: sn.created, fileList: files, links: sn.links.map(([a, b]) => [a + 1, b + 1]), net: false };
   PJ.sel = 0;
   PJ.draft = null;
@@ -181,18 +216,237 @@ function renderProjects() {
   renderProjectHead();
   renderFilePanel();
   renderConsole();
+  renderStageTools();
   drawGraph();
 }
+
+// Справка: одна и та же в пустой правой панели и в окошке "?" на поле.
+function helpList() {
+  return h('ul', { class: 'muted small' },
+    h('li', { text: tr('Двойной щелчок по пустому месту: новый файл.') }),
+    h('li', { text: tr('Перетаскивайте файлы, расставляйте как удобно.') }),
+    h('li', { text: tr('Связать два файла: кнопка "Связать файлы" и щелчок по обоим. Или Shift + перетащить с файла на файл. Ещё раз: связь убирается.') }),
+    h('li', { text: tr('Колесо мыши: масштаб, перетаскивание фона: сдвиг. "Показать всё" возвращает все файлы на экран.') }),
+    h('li', { text: tr('Связи и описания видите только вы. В модель уходит выбранный файл и его соседи по связям.') }),
+    h('li', { text: tr('Запуск открывает проект в отдельном окне, с index.html.') }),
+    h('li', { text: tr('Текст сохраняется сам через пару секунд после того, как вы перестали печатать. Ctrl+S: сразу.') }),
+    h('li', { text: tr('Схема и список: Ctrl+P открывает список файлов с поиском, стрелки и Enter открывают файл.') }),
+    h('li', { text: tr('Слева у редактора номера строк: по ним удобно сверять ошибки из консоли.') }),
+  );
+}
+
+// Кнопки и подсказка поверх поля.
+function renderStageTools() {
+  const p = PJ.cur;
+  const has = !!(p && p.fileList.length);
+  const graph = PJ.viewMode !== 'list';
+  $('proj-stage-tools').hidden = !p;
+  $('proj-topleft').hidden = !p;
+  for (const b of document.querySelectorAll('[data-pview]')) b.classList.toggle('is-on', b.dataset.pview === PJ.viewMode);
+  const linkBtn = $('proj-link-btn');
+  linkBtn.hidden = !isOwn() || !p || p.fileList.length < 2 || !graph;
+  linkBtn.classList.toggle('is-on', PJ.linkMode);
+  linkBtn.textContent = PJ.linkMode ? tr('Готово') : tr('Связать файлы');
+  const hint = $('proj-hint');
+  hint.hidden = !has;
+  if (!has) return;
+  if (!graph) {
+    hint.classList.remove('is-active');
+    hint.textContent = tr('Стрелки: выбрать, Enter: открыть, Esc: очистить');
+    return;
+  }
+  hint.classList.toggle('is-active', PJ.linkMode);
+  if (p.snap) hint.textContent = tr('Щёлкните файл, чтобы прочитать его. Колесо мыши: масштаб.');
+  else if (PJ.linkMode && !PG.linkFrom) hint.textContent = tr('Связывание: щёлкните первый файл. Esc: выйти.');
+  else if (PJ.linkMode) hint.textContent = tr('Теперь второй файл. Если связь уже есть, она уберётся.');
+  else hint.textContent = tr('Двойной щелчок: новый файл · Shift + тянуть: связь · Колесо: масштаб');
+}
+
+function setLinkMode(on) {
+  PJ.linkMode = on && isOwn();
+  PG.linkFrom = 0;
+  renderStageTools();
+  drawGraph();
+}
+
+function toggleHelpPop() {
+  if (PJ.helpPop) {
+    closeHelpPop();
+    return;
+  }
+  const pop = h('div', { class: 'proj-help-pop', role: 'dialog' },
+    h('div', { class: 'side-title', text: tr('Как работать') }),
+    helpList(),
+  );
+  $('proj-stage-tools').append(pop);
+  PJ.helpPop = pop;
+  document.addEventListener('mousedown', onHelpOutside);
+}
+
+function closeHelpPop() {
+  if (!PJ.helpPop) return;
+  PJ.helpPop.remove();
+  PJ.helpPop = null;
+  document.removeEventListener('mousedown', onHelpOutside);
+}
+
+function onHelpOutside(e) {
+  if (PJ.helpPop && !$('proj-stage-tools').contains(e.target)) closeHelpPop();
+}
+
+// ---------- список файлов ----------
+
+function setViewMode(mode) {
+  PJ.viewMode = mode === 'list' ? 'list' : 'graph';
+  localStorage.setItem('projView', PJ.viewMode);
+  if (PJ.viewMode === 'list') {
+    PJ.linkMode = false;
+    PG.linkFrom = 0;
+    $('proj-tip').hidden = true;
+  }
+  renderStageTools();
+  drawGraph();
+}
+
+// Строки списка: папки с файлами деревом, при поиске плоский список совпадений.
+function fileRows(p, q) {
+  if (q) {
+    return p.fileList
+      .filter((f) => f.path.toLowerCase().includes(q) || (f.descr || '').toLowerCase().includes(q))
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .map((f) => ({ f, depth: 0, flat: true }));
+  }
+  const root = { dirs: new Map(), files: [] };
+  for (const f of p.fileList) {
+    const parts = f.path.split('/');
+    let node = root;
+    for (const part of parts.slice(0, -1)) {
+      if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
+      node = node.dirs.get(part);
+    }
+    node.files.push(f);
+  }
+  const rows = [];
+  const walk = (node, depth) => {
+    for (const name of [...node.dirs.keys()].sort((a, b) => a.localeCompare(b))) {
+      rows.push({ dir: name, depth });
+      walk(node.dirs.get(name), depth + 1);
+    }
+    for (const f of node.files.sort((a, b) => baseOf(a.path).localeCompare(baseOf(b.path)))) rows.push({ f, depth });
+  };
+  walk(root, 0);
+  return rows;
+}
+
+function renderTree() {
+  const box = $('proj-tree');
+  const p = PJ.cur;
+  if (!p) return;
+  const top = box.scrollTop;
+  box.innerHTML = '';
+  const q = PJ.query.trim().toLowerCase();
+  const rows = fileRows(p, q);
+  const files = rows.filter((r) => r.f);
+  if (!p.fileList.length) box.append(h('div', { class: 'proj-tree-empty', text: tr('Файлов пока нет.') }));
+  else if (!files.length) box.append(h('div', { class: 'proj-tree-empty', text: tr('Ничего не нашлось.') }));
+  PJ.listIdx = Math.max(0, Math.min(PJ.listIdx, files.length - 1));
+  const start = startPath(p);
+  let i = 0;
+  for (const r of rows) {
+    const pad = 'padding-left:' + (10 + r.depth * 18) + 'px';
+    if (r.dir) {
+      box.append(h('div', { class: 'proj-folder', style: pad, text: r.dir + '/' }));
+      continue;
+    }
+    const f = r.f;
+    const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : '';
+    const hl = q && i === PJ.listIdx;
+    i++;
+    box.append(h('button', { class: 'proj-row' + (f.id === PJ.sel ? ' is-on' : '') + (hl ? ' is-hl' : ''), type: 'button', style: pad, title: f.path, onclick: () => selectFile(f.id) },
+      h('span', { class: 'proj-ext', style: '--ext:' + (EXT_COLORS[extOf(f.path)] || '#8b8e98'), text: extOf(f.path) || 'txt' }),
+      h('span', { class: 'proj-row-name', text: baseOf(f.path) }),
+      r.flat && dir ? h('span', { class: 'proj-row-dir', text: dir }) : null,
+      f.path === start ? h('span', { class: 'tag tag-accent', text: tr('старт') }) : null,
+      isDirty(f.id) ? h('span', { class: 'proj-dirty', title: tr('Есть несохранённые правки') }) : null,
+      h('span', { class: 'proj-row-descr', text: f.descr || '' }),
+      h('span', { class: 'proj-row-size', text: fmtSize(textBytes(isDirty(f.id) ? PJ.draft.body : f.body)) }),
+    ));
+  }
+  box.scrollTop = top;
+  const hlRow = box.querySelector('.is-hl');
+  if (hlRow) hlRow.scrollIntoView({ block: 'nearest' });
+}
+
+function listFiles() {
+  return PJ.cur ? fileRows(PJ.cur, PJ.query.trim().toLowerCase()).filter((r) => r.f).map((r) => r.f) : [];
+}
+
+$('proj-search').addEventListener('input', (e) => {
+  PJ.query = e.target.value;
+  PJ.listIdx = 0;
+  renderTree();
+});
+$('proj-search').addEventListener('keydown', (e) => {
+  const files = listFiles();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!PJ.query.trim()) {
+      // без поиска стрелки ходят по файлам, начиная с открытого
+      const cur = files.findIndex((f) => f.id === PJ.sel);
+      const next = files[Math.max(0, Math.min(files.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (next) selectFile(next.id);
+      return;
+    }
+    PJ.listIdx = Math.max(0, Math.min(files.length - 1, PJ.listIdx + (e.key === 'ArrowDown' ? 1 : -1)));
+    renderTree();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const f = PJ.query.trim() ? files[PJ.listIdx] : null;
+    if (f) selectFile(f.id);
+  } else if (e.key === 'Escape') {
+    e.stopPropagation();
+    if (PJ.query) {
+      PJ.query = '';
+      e.target.value = '';
+      renderTree();
+    } else e.target.blur();
+  }
+});
+for (const b of document.querySelectorAll('[data-pview]')) b.addEventListener('click', () => setViewMode(b.dataset.pview));
+// Ctrl+P в разделе: список файлов и поиск, как в редакторах кода.
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyP' || S.view !== 'projects' || !PJ.cur || !$('modal').hidden) return;
+  e.preventDefault();
+  if (PJ.wide) {
+    PJ.wide = false;
+    renderFilePanel();
+  }
+  setViewMode('list');
+  const input = $('proj-search');
+  input.focus();
+  input.select();
+});
+
+$('proj-link-btn').addEventListener('click', () => setLinkMode(!PJ.linkMode));
+$('proj-help-btn').addEventListener('click', toggleHelpPop);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || S.view !== 'projects' || !$('modal').hidden) return;
+  if (PJ.helpPop) closeHelpPop();
+  else if (PJ.linkMode) setLinkMode(false);
+});
 
 function renderProjectList() {
   const box = $('proj-list');
   box.innerHTML = '';
   for (const p of PJ.list) {
     const on = PJ.cur && !PJ.cur.snap && PJ.cur.id === p.id;
-    box.append(h('button', { class: 'item' + (on ? ' is-on' : ''), onclick: () => selectProject(p.id).catch((e) => toast(errText(e.code))) },
-      h('span', { class: 'item-name', text: p.title }),
-      p.kind === 'drafts' ? h('span', { class: 'tag', text: tr('черновики') }) : p.net ? h('span', { class: 'tag', text: tr('сеть') }) : null,
-      h('span', { class: 'muted small', text: String(p.files || 0) }),
+    const when = msOf(p.updated) ? ' · ' + dayLabel(msOf(p.updated)) : '';
+    box.append(h('button', { class: 'item proj-item' + (on ? ' is-on' : ''), onclick: () => selectProject(p.id).catch((e) => toast(errText(e.code))) },
+      h('span', { class: 'proj-item-top' },
+        h('span', { class: 'item-name', text: p.title }),
+        p.kind === 'drafts' ? h('span', { class: 'tag', text: tr('черновики'), title: tr('Сюда попадает всё, что вы сохраняете из ответов ассистента') }) : p.net ? h('span', { class: 'tag', text: tr('интернет'), title: tr('Запущенный проект может ходить в интернет') }) : null,
+      ),
+      h('span', { class: 'muted small', text: filesWord(p.files || 0) + when }),
     ));
   }
   if (PJ.cur && PJ.cur.snap) {
@@ -202,6 +456,7 @@ function renderProjectList() {
 }
 
 function renderProjectHead() {
+  closeMoreMenu();
   const p = PJ.cur;
   $('proj-title').textContent = p ? p.title : tr('Проекты');
   const sub = $('proj-sub');
@@ -212,14 +467,17 @@ function renderProjectHead() {
     return;
   }
   const size = p.fileList.reduce((n, f) => n + textBytes(f.body), 0);
+  const start = startPath(p);
+  const startNote = p.fileList.length && (start || p.kind !== 'drafts') ? (start ? tr(' · запуск с {0}', start) : tr(' · нет html-файла, запускать нечего')) : '';
   if (p.snap) {
     const u = S.users.get(p.owner);
-    sub.textContent = tr('Снимок от ') + (u ? u.name : tr('участника')) + ', ' + dayLabel(p.created) + ' ' + timeOf(p.created) + ' · ' + p.fileList.length + tr(' файлов · только чтение, запуск без сети');
+    sub.textContent = tr('Снимок от ') + (u ? u.name : tr('участника')) + ', ' + dayLabel(p.created) + ' ' + timeOf(p.created) + ' · ' + filesWord(p.fileList.length) + tr(' · только чтение, запуск без интернета') + startNote;
   } else {
-    sub.textContent = p.fileList.length + tr(' файлов · ') + fmtSize(size) + (p.kind === 'drafts' ? tr(' · сюда попадает всё, что вы сохраняете из ответов ассистента') : '');
+    sub.textContent = filesWord(p.fileList.length) + ' · ' + fmtSize(size) + startNote + (p.kind === 'drafts' ? tr(' · сюда попадает всё, что вы сохраняете из ответов ассистента') : '');
   }
   const running = PJ.running.has(runKey());
-  const runBtn = h('button', { class: 'btn btn-accent btn-s', type: 'button', text: running ? tr('Перезапустить') : tr('Запустить'), title: tr('Открыть проект как сайт в отдельном окне. F5 в окне: перезапуск, F12: инструменты разработчика'), onclick: runCurrent });
+  const runBtn = h('button', { class: 'btn btn-accent btn-s', type: 'button', text: running ? tr('Перезапустить') : tr('Запустить'), title: start ? tr('Открыть проект как сайт в отдельном окне. F5 в окне: перезапуск, F12: инструменты разработчика') : tr('Запускать нечего: добавьте index.html'), onclick: runCurrent });
+  runBtn.disabled = !start;
   if (p.snap) {
     tools.append(
       runBtn,
@@ -228,18 +486,50 @@ function renderProjectHead() {
     );
     return;
   }
-  const net = h('input', { type: 'checkbox' });
-  net.checked = !!p.net;
-  net.addEventListener('change', () => setNet(net));
+  const net = h('button', { class: 'btn btn-s proj-net' + (p.net ? ' is-on' : ''), type: 'button', 'aria-pressed': p.net ? 'true' : 'false', text: p.net ? tr('Интернет: вкл') : tr('Интернет: выкл'), title: tr('Разрешить запущенному проекту ходить в интернет (CDN, внешние API). Сервер студии закрыт всегда.'), onclick: toggleNet });
+  const more = p.kind !== 'drafts'
+    ? h('div', { class: 'proj-more' }, h('button', { class: 'btn btn-s', type: 'button', text: '...', title: tr('Переименовать или удалить проект'), 'aria-haspopup': 'menu', onclick: (e) => toggleMoreMenu(e.currentTarget) }))
+    : null;
   // append() печатает null как текст: пустые кнопки отсекаем.
   tools.append(...[
-    h('button', { class: 'btn btn-s', type: 'button', text: tr('Новый файл'), onclick: () => newFile() }),
     runBtn,
-    h('label', { class: 'check proj-net', title: tr('Разрешить запущенному проекту ходить в интернет (CDN, внешние API). Сервер студии закрыт всегда.') }, net, tr('Сеть')),
-    h('button', { class: 'btn btn-s', type: 'button', text: tr('В тему'), title: tr('Отправить снимок проекта в обсуждение'), onclick: () => shareProject() }),
-    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s', type: 'button', text: tr('Переименовать'), onclick: renameProject }) : null,
-    p.kind !== 'drafts' ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Удалить'), onclick: deleteProject }) : null,
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Новый файл'), onclick: () => newFile() }),
+    net,
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Поделиться'), title: tr('Отправить снимок проекта в тему или общую комнату'), onclick: () => shareProject() }),
+    more,
   ].filter(Boolean));
+}
+
+// Меню "..." в шапке: редкие действия с проектом.
+function toggleMoreMenu(anchor) {
+  if (PJ.menu) {
+    closeMoreMenu();
+    return;
+  }
+  const menu = h('div', { class: 'proj-menu', role: 'menu' },
+    h('button', { type: 'button', role: 'menuitem', text: tr('Переименовать проект'), onclick: () => { closeMoreMenu(); renameProject(); } }),
+    h('button', { type: 'button', role: 'menuitem', class: 'is-danger', text: tr('Удалить проект'), onclick: () => { closeMoreMenu(); deleteProject(); } }),
+  );
+  anchor.parentElement.append(menu);
+  PJ.menu = menu;
+  document.addEventListener('mousedown', onMenuOutside);
+  document.addEventListener('keydown', onMenuKey);
+}
+
+function closeMoreMenu() {
+  if (!PJ.menu) return;
+  PJ.menu.remove();
+  PJ.menu = null;
+  document.removeEventListener('mousedown', onMenuOutside);
+  document.removeEventListener('keydown', onMenuKey);
+}
+
+function onMenuOutside(e) {
+  if (PJ.menu && !PJ.menu.parentElement.contains(e.target)) closeMoreMenu();
+}
+
+function onMenuKey(e) {
+  if (e.key === 'Escape') closeMoreMenu();
 }
 
 // ---------- редактор файла ----------
@@ -249,45 +539,64 @@ function renderFilePanel() {
   const p = PJ.cur;
   box.innerHTML = '';
   if (!p) {
+    PJ.wide = false;
+    applyWide();
     box.append(h('div', { class: 'proj-help muted small', text: tr('Проект: личный набор текстовых файлов. Картинки и звук сюда не входят.') }));
     return;
   }
   const f = fileById(PJ.sel);
+  if (!f) PJ.wide = false;
+  applyWide();
   if (!f) {
     box.append(h('div', { class: 'proj-help' },
       h('div', { class: 'side-title', text: p.snap ? tr('Снимок проекта') : tr('Как работать') }),
       p.snap
-        ? h('p', { class: 'muted small', text: tr('Нажмите на файл, чтобы прочитать. Чтобы править, возьмите копию себе: в ней можно включить сеть и менять что угодно.') })
-        : h('ul', { class: 'muted small' },
-          h('li', { text: tr('Двойной щелчок по пустому месту: новый файл.') }),
-          h('li', { text: tr('Перетаскивайте файлы, расставляйте как удобно.') }),
-          h('li', { text: tr('Shift + перетащить с файла на файл: связь. Ещё раз: связь убирается.') }),
-          h('li', { text: tr('Колесо мыши: масштаб, перетаскивание фона: сдвиг.') }),
-          h('li', { text: tr('Связи и описания видите только вы. В модель уходит выбранный файл и его соседи по связям.') }),
-          h('li', { text: tr('Запуск открывает проект в отдельном окне, с index.html.') }),
-        ),
+        ? h('p', { class: 'muted small', text: tr('Нажмите на файл, чтобы прочитать. Чтобы править, возьмите копию себе: в ней можно включить интернет и менять что угодно.') })
+        : helpList(),
     ));
     return;
   }
   const own = isOwn();
   const body = PJ.draft && PJ.draft.id === f.id ? PJ.draft.body : f.body;
-  const path = h('input', { class: 'mono', value: f.path, maxlength: '120', spellcheck: 'false', title: tr('Имя файла. Enter: переименовать') });
+  const path = h('input', { class: 'mono', value: f.path, maxlength: '120', spellcheck: 'false', title: tr('Имя файла. Enter: переименовать, Esc: отменить') });
   path.readOnly = !own;
   const descr = h('input', { value: f.descr || '', maxlength: '300', placeholder: own ? tr('Описание для себя, в модель не уходит') : '' });
   descr.readOnly = !own;
   const ta = h('textarea', { class: 'proj-code', spellcheck: 'false', wrap: 'off' });
   ta.value = body;
   ta.readOnly = !own;
+  // номера строк: строки не переносятся, поэтому одна строка текста = одна строка номеров
+  const gutter = h('div', { class: 'proj-gutter', 'aria-hidden': 'true' });
+  let lineCount = 0;
+  const updateGutter = () => {
+    const n = ta.value.split('\n').length;
+    if (n === lineCount) return;
+    lineCount = n;
+    gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+    gutter.scrollTop = ta.scrollTop;
+  };
+  updateGutter();
+  ta.addEventListener('scroll', () => {
+    gutter.scrollTop = ta.scrollTop;
+  });
   const meta = h('div', { class: 'muted small' });
+  const dirtyDot = h('span', { class: 'proj-dirty', title: tr('Есть несохранённые правки') });
   const updateMeta = () => {
     const v = ta.value;
-    meta.textContent = fmtSize(textBytes(v)) + tr(' · около ') + fmtTokens(approxTokens(v)) + tr(' токенов') + (PJ.draft && PJ.draft.id === f.id ? tr(' · не сохранено') : '');
+    const dirty = isDirty(f.id);
+    meta.textContent = fmtSize(textBytes(v)) + (dirty ? tr(' · не сохранено') : '');
+    dirtyDot.hidden = !dirty;
   };
   updateMeta();
+  PJ.refreshMeta = updateMeta;
   if (own) {
     ta.addEventListener('input', () => {
+      const was = isDirty(f.id);
       PJ.draft = { id: f.id, body: ta.value };
       updateMeta();
+      if (was !== isDirty(f.id)) drawGraph();
+      scheduleAutosave();
+      updateGutter();
     });
     ta.addEventListener('keydown', (e) => {
       if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
@@ -299,14 +608,24 @@ function renderFilePanel() {
         ta.dispatchEvent(new Event('input'));
       }
     });
+    let renaming = false;
     path.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        renaming = true;
         renameFile(f, path.value);
       } else if (e.key === 'Escape') path.value = f.path;
     });
-    path.addEventListener('blur', () => {
-      if (path.value.trim() !== f.path) renameFile(f, path.value);
+    // Ушли из поля, не нажав Enter: переименовываем только после вопроса.
+    path.addEventListener('blur', async () => {
+      const next = path.value.trim();
+      if (renaming || !next || next === f.path) {
+        if (!next) path.value = f.path;
+        return;
+      }
+      const ok = await modal({ title: tr('Переименовать файл?'), body: tr('{0} станет {1}.', f.path, next), ok: tr('Переименовать') });
+      if (ok) renameFile(f, next);
+      else path.value = f.path;
     });
     descr.addEventListener('change', async () => {
       try {
@@ -319,7 +638,7 @@ function renderFilePanel() {
   }
   const neigh = neighborsOf(p, f.id).map(fileById).filter(Boolean);
   const links = h('div', { class: 'proj-links' },
-    h('span', { class: 'muted small', text: neigh.length ? tr('Связан с:') : tr('Связей нет') }),
+    h('span', { class: 'muted small', text: neigh.length ? tr('В чат уйдут вместе с этим файлом:') : tr('Связей нет: в чат уйдёт только этот файл') }),
     ...neigh.map((n) => h('span', { class: 'chip' }, h('span', { text: n.path, title: n.descr || '' }),
       own ? h('button', { class: 'chip-x', type: 'button', title: tr('Убрать связь'), text: 'x', onclick: () => toggleLink(f.id, n.id) }) : null)),
   );
@@ -335,20 +654,46 @@ function renderFilePanel() {
     h('div', { class: 'proj-file-head' },
       h('span', { class: 'proj-ext', style: '--ext:' + (EXT_COLORS[extOf(f.path)] || '#8b8e98'), text: extOf(f.path) || 'txt' }),
       path,
+      dirtyDot,
+      h('button', { class: 'btn btn-s', type: 'button', text: PJ.wide ? tr('Свернуть') : tr('Развернуть'), title: PJ.wide ? tr('Вернуть поле с файлами') : tr('Редактор во всю ширину'), onclick: () => { PJ.wide = !PJ.wide; renderFilePanel(); } }),
       h('button', { class: 'btn btn-s', type: 'button', text: tr('Закрыть'), onclick: () => selectFile(0) }),
     ),
     own || f.descr ? descr : null,
     links,
-    ta,
+    h('div', { class: 'proj-code-wrap' }, gutter, ta),
     meta,
     h('div', { class: 'row gap-s proj-file-foot' },
-      own ? h('button', { class: 'btn btn-s', type: 'button', text: tr('В чат'), title: tr('Приложить к сообщению ассистенту этот файл и его соседей по связям'), onclick: () => sendToChat(f) }) : null,
+      own ? h('button', { class: 'btn btn-s', type: 'button', text: tr('В чат'), title: tr('Приложить к сообщению ассистенту этот файл и его соседей по связям') + tr(', около {0} токенов', fmtTokens([f, ...neigh].reduce((n, x) => n + approxTokens(x.id === f.id ? body : x.body), 0))), onclick: () => sendToChat(f) }) : null,
       h('button', { class: 'btn btn-s', type: 'button', text: tr('Копировать'), onclick: async () => { await call(studio.app.copy(ta.value)); toast(tr('Скопировано')); } }),
       own ? h('button', { class: 'btn btn-s btn-danger-ghost', type: 'button', text: tr('Удалить'), onclick: () => deleteFile(f) }) : null,
       h('div', { class: 'grow' }),
       own ? h('button', { class: 'btn btn-accent btn-s', type: 'button', text: tr('Сохранить'), title: 'Ctrl+S', onclick: saveFile }) : null,
     ),
   );
+}
+
+// Редактор во всю ширину: поле и разделитель прячутся.
+function applyWide() {
+  document.querySelector('.view-proj .proj-body').classList.toggle('is-wide', PJ.wide);
+}
+
+const isDirty = (id) => !!(PJ.draft && PJ.draft.id === id && (fileById(id) || {}).body !== PJ.draft.body);
+
+function scheduleAutosave() {
+  clearTimeout(PJ.saveTimer);
+  PJ.saveTimer = setTimeout(autosave, 1500);
+}
+
+// Тихое сохранение после паузы: без всплывающих сообщений, только точка гаснет.
+async function autosave() {
+  PJ.saveTimer = 0;
+  if (!PJ.draft || !isOwn()) return;
+  if (await flushDraft()) {
+    if (PJ.refreshMeta) PJ.refreshMeta();
+    renderProjectHead();
+    renderProjectList();
+    drawGraph();
+  }
 }
 
 async function selectFile(id) {
@@ -361,14 +706,16 @@ async function selectFile(id) {
 // Несохранённый текст сохраняем молча при смене файла, проекта и перед запуском.
 async function flushDraft() {
   if (!PJ.draft || !isOwn()) return true;
-  const f = fileById(PJ.draft.id);
-  if (!f || f.body === PJ.draft.body) {
+  const d = PJ.draft;
+  const f = fileById(d.id);
+  if (!f || f.body === d.body) {
     PJ.draft = null;
     return true;
   }
   try {
-    Object.assign(f, await call(studio.projects.editFile(f.id, { body: PJ.draft.body })));
-    PJ.draft = null;
+    Object.assign(f, await call(studio.projects.editFile(f.id, { body: d.body })));
+    // Пока шло сохранение, могли допечатать: тогда черновик остаётся.
+    if (PJ.draft === d) PJ.draft = null;
     pjSyncListEntry(PJ.cur);
     return true;
   } catch (err) {
@@ -378,14 +725,16 @@ async function flushDraft() {
 }
 
 async function saveFile() {
+  clearTimeout(PJ.saveTimer);
   if (!PJ.draft) {
     toast(tr('Сохранено'));
     return;
   }
   if (await flushDraft()) {
     toast(tr('Сохранено'));
-    renderFilePanel();
+    if (PJ.refreshMeta) PJ.refreshMeta();
     renderProjectHead();
+    drawGraph();
   }
 }
 
@@ -461,14 +810,43 @@ async function toggleLink(a, b) {
 
 // ---------- проект целиком ----------
 
+// Заготовка "Сайт": три файла, уже связанные, чтобы сразу было видно, как устроен проект.
+function siteTemplate(title) {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const name = esc(title.trim() || tr('Мой сайт'));
+  return [
+    { path: 'index.html', x: 0, y: 0, body: '<!doctype html>\n<html lang="' + (LANG === 'en' ? 'en' : 'ru') + '">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>' + name + '</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>' + name + '</h1>\n  <p>' + esc(tr('Правьте файлы справа и нажимайте "Запустить".')) + '</p>\n  <button id="hello">' + esc(tr('Нажми меня')) + '</button>\n  <script src="script.js"></script>\n</body>\n</html>\n' },
+    { path: 'style.css', x: -200, y: 110, body: 'body {\n  margin: 0;\n  padding: 40px;\n  font-family: system-ui, sans-serif;\n  background: #15171c;\n  color: #e8e6e1;\n}\n\nbutton {\n  padding: 8px 16px;\n  font-size: 16px;\n  cursor: pointer;\n}\n' },
+    { path: 'script.js', x: 200, y: 110, body: "document.getElementById('hello').addEventListener('click', () => {\n  console.log('" + tr('Кнопку нажали').replace(/'/g, "\\'") + "');\n});\n" },
+  ];
+}
+
 async function newProject() {
   const title = h('input', { maxlength: '60', placeholder: tr('Например: Лендинг мастерской') });
+  let kind = 'site';
+  const seg = h('div', { class: 'seg proj-kind' });
+  const segBtn = (id, label) => h('button', { type: 'button', class: 'seg-btn' + (kind === id ? ' is-on' : ''), text: label, onclick: (e) => {
+    kind = id;
+    for (const b of seg.children) b.classList.toggle('is-on', b === e.currentTarget);
+    note.textContent = kind === 'site' ? tr('Три файла: index.html, style.css и script.js, уже связаны и запускаются.') : tr('Без файлов, начнёте с чистого поля.');
+  } });
+  seg.append(segBtn('site', tr('Сайт')), segBtn('empty', tr('Пустой')));
+  const note = h('p', { class: 'muted small', text: tr('Три файла: index.html, style.css и script.js, уже связаны и запускаются.') });
   setTimeout(() => title.focus(), 30);
-  if (!(await modal({ title: tr('Новый проект'), body: h('label', { class: 'field' }, h('span', { text: tr('Название') }), title), ok: tr('Создать') }))) return;
+  const body = h('div', {}, h('label', { class: 'field' }, h('span', { text: tr('Название') }), title), seg, note);
+  if (!(await modal({ title: tr('Новый проект'), body, ok: tr('Создать') }))) return;
   try {
     const p = await call(studio.projects.create(title.value));
     PJ.list.splice(1, 0, p);
+    if (kind === 'site') {
+      const ids = [];
+      for (const f of siteTemplate(p.title || title.value)) ids.push((await call(studio.projects.addFile(p.id, f))).id);
+      await call(studio.projects.link(p.id, Math.min(ids[0], ids[1]), Math.max(ids[0], ids[1]), true));
+      await call(studio.projects.link(p.id, Math.min(ids[0], ids[2]), Math.max(ids[0], ids[2]), true));
+    }
     await selectProject(p.id);
+    pjSyncListEntry(PJ.cur);
+    renderProjectList();
   } catch (err) {
     toast(errText(err.code));
   }
@@ -504,15 +882,15 @@ async function deleteProject() {
   }
 }
 
-async function setNet(cb) {
+async function toggleNet() {
   try {
-    const p = await call(studio.projects.update(PJ.cur.id, { net: cb.checked }));
+    const p = await call(studio.projects.update(PJ.cur.id, { net: !PJ.cur.net }));
     PJ.cur.net = p.net;
     pjSyncListEntry(PJ.cur);
     renderProjectList();
-    toast(p.net ? tr('Сеть для запуска включена. Применится при следующем запуске.') : tr('Сеть для запуска выключена.'));
+    renderProjectHead();
+    toast(p.net ? tr('Интернет для запуска включён. Применится при следующем запуске.') : tr('Интернет для запуска выключен.'));
   } catch (err) {
-    cb.checked = !cb.checked;
     toast(errText(err.code));
   }
 }
@@ -623,9 +1001,9 @@ async function shareProjectTo(room) {
 function snapCard(s) {
   return h('div', { class: 'snap-card' },
     h('span', { class: 'proj-ext', style: '--ext:var(--accent)', text: tr('проект') }),
-    h('div', { class: 'grow' }, h('div', { class: 'snap-title', text: s.title }), h('div', { class: 'muted small', text: s.files + tr(' файлов, снимок') })),
+    h('div', { class: 'grow' }, h('div', { class: 'snap-title', text: s.title }), h('div', { class: 'muted small', text: filesWord(s.files) + tr(', снимок') })),
     h('button', { class: 'btn btn-s', type: 'button', text: tr('Открыть'), onclick: () => openProjectsView({ snap: s.id }) }),
-    h('button', { class: 'btn btn-s', type: 'button', text: tr('Запустить'), title: tr('Без сети, в отдельном окне'), onclick: async () => {
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Запустить'), title: tr('Без интернета, в отдельном окне'), onclick: async () => {
       try {
         await call(studio.projects.runSnap(s.id));
         PJ.running.add('s' + s.id);
@@ -795,6 +1173,23 @@ function onDown(e) {
   const [sx, sy] = localPos(e);
   const id = nodeAt(sx, sy);
   $('proj-tip').hidden = true;
+  if (PJ.linkMode && isOwn()) {
+    if (id) {
+      e.preventDefault();
+      if (!PG.linkFrom) PG.linkFrom = id;
+      else if (PG.linkFrom === id) PG.linkFrom = 0;
+      else {
+        const a = PG.linkFrom;
+        PG.linkFrom = 0;
+        toggleLink(a, id);
+      }
+      renderStageTools();
+      drawGraph();
+      return;
+    }
+    PG.linkFrom = 0;
+    renderStageTools();
+  }
   if (id) {
     const f = fileById(id);
     PG.drag = { kind: e.shiftKey && isOwn() ? 'link' : 'node', id, sx, sy, ox: f.x, oy: f.y, moved: false };
@@ -805,7 +1200,7 @@ function onDown(e) {
 }
 
 function pgOnMove(e) {
-  if (S.view !== 'projects' || !PG.canvas) return;
+  if (S.view !== 'projects' || !PG.canvas || PJ.viewMode === 'list') return;
   const [sx, sy] = localPos(e);
   PG.mouse = [sx, sy];
   const d = PG.drag;
@@ -827,14 +1222,14 @@ function pgOnMove(e) {
   const id = nodeAt(sx, sy);
   if (id !== PG.hover) {
     PG.hover = id;
-    PG.canvas.style.cursor = id ? 'pointer' : 'default';
+    PG.canvas.style.cursor = id ? (PJ.linkMode ? 'crosshair' : 'pointer') : 'default';
     drawGraph();
-  }
+  } else if (PJ.linkMode && PG.linkFrom) drawGraph();
   const tip = $('proj-tip');
   const f = id ? fileById(id) : null;
   if (f && (f.descr || f.body)) {
     tip.hidden = false;
-    tip.textContent = (f.descr ? f.descr + '\n' : '') + fmtSize(textBytes(f.body)) + tr(', около ') + fmtTokens(approxTokens(f.body)) + tr(' токенов');
+    tip.textContent = (f.descr ? f.descr + '\n' : '') + fmtSize(textBytes(f.body));
     tip.style.left = Math.min(sx + 14, PG.w - 260) + 'px';
     tip.style.top = sy + 16 + 'px';
   } else tip.hidden = true;
@@ -880,13 +1275,25 @@ function onDbl(e) {
 function onWheel(e) {
   e.preventDefault();
   const [sx, sy] = localPos(e);
+  zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, sx, sy);
+}
+
+// Масштаб вокруг точки экрана: точка под курсором остаётся на месте.
+function zoomAt(k, sx = PG.w / 2, sy = PG.h / 2) {
   const [wx, wy] = toWorld(sx, sy);
-  PG.view.z = Math.max(0.3, Math.min(2.2, PG.view.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
-  // точка под курсором остаётся на месте
+  PG.view.z = Math.max(0.3, Math.min(2.2, PG.view.z * k));
   PG.view.x = wx - (sx - PG.w / 2) / PG.view.z;
   PG.view.y = wy - (sy - PG.h / 2) / PG.view.z;
   drawGraph();
 }
+
+$('proj-zoom-in').addEventListener('click', () => zoomAt(1.2));
+$('proj-zoom-out').addEventListener('click', () => zoomAt(1 / 1.2));
+$('proj-zoom-val').addEventListener('click', () => zoomAt(1 / PG.view.z));
+$('proj-fit').addEventListener('click', () => {
+  fitView();
+  drawGraph();
+});
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -916,6 +1323,16 @@ function drawGraph() {
   const empty = $('proj-empty');
   empty.hidden = !!(p && p.fileList.length);
   empty.textContent = !p ? tr('Выберите или создайте проект слева.') : p.snap ? tr('В снимке нет файлов.') : tr('Пусто. Двойной щелчок по полю или "Новый файл" сверху.');
+  const list = PJ.viewMode === 'list' && !!p;
+  $('proj-zoom').hidden = empty.hidden === false || list;
+  $('proj-zoom-val').textContent = Math.round(PG.view.z * 100) + '%';
+  $('proj-filelist').hidden = !list;
+  PG.canvas.style.visibility = list ? 'hidden' : '';
+  if (list) {
+    empty.hidden = true;
+    renderTree();
+    return;
+  }
   if (!p) return;
   const z = PG.view.z;
   const accent = cssVar('--accent') || '#e9a23b';
@@ -941,6 +1358,8 @@ function drawGraph() {
     sizes.set(f.id, [w, 40 * z]);
   }
   const neigh = new Set(PJ.sel ? neighborsOf(p, PJ.sel) : []);
+  const start = startPath(p);
+  const accentInk = cssVar('--accent-ink') || '#1a1206';
 
   // связи
   for (const [a, b] of p.links) {
@@ -964,8 +1383,9 @@ function drawGraph() {
 
   // связь, которую тянут сейчас
   const d = PG.drag;
-  if (d && d.kind === 'link' && PG.mouse) {
-    const f = fileById(d.id);
+  const fromId = d && d.kind === 'link' ? d.id : PJ.linkMode ? PG.linkFrom : 0;
+  if (fromId && PG.mouse) {
+    const f = fileById(fromId);
     const [x1, y1] = toScreen(f.x, f.y);
     ctx.strokeStyle = accent;
     ctx.setLineDash([4, 4]);
@@ -983,7 +1403,7 @@ function drawGraph() {
     const x = cx - w / 2;
     const y = cy - hh / 2;
     PG.boxes.set(f.id, { x, y, w, h: hh });
-    const sel = f.id === PJ.sel;
+    const sel = f.id === PJ.sel || (PJ.linkMode && f.id === PG.linkFrom);
     const nb = neigh.has(f.id);
     roundRect(ctx, x, y, w, hh, 8 * z);
     ctx.fillStyle = panel;
@@ -1007,13 +1427,62 @@ function drawGraph() {
       ctx.fillText(f.path.slice(0, f.path.lastIndexOf('/') + 1), x + 20 * z, cy + 9 * z);
       ctx.font = Math.round(13 * z) + 'px "Segoe UI", system-ui, sans-serif';
     }
-    if (f.descr) {
-      ctx.fillStyle = muted;
+    // точка в углу: цветная, если есть несохранённые правки, серая, если есть описание
+    if (isDirty(f.id) || f.descr) {
+      const dirty = isDirty(f.id);
+      ctx.fillStyle = dirty ? accent : muted;
       ctx.beginPath();
-      ctx.arc(x + w - 10 * z, y + 10 * z, 2.5 * z, 0, Math.PI * 2);
+      ctx.arc(x + w - 10 * z, y + 10 * z, (dirty ? 3.5 : 2.5) * z, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // значок "старт" над файлом, с которого начинается запуск
+    if (f.path === start) {
+      const label = tr('старт');
+      ctx.font = '600 ' + Math.round(10 * z) + 'px "Segoe UI", system-ui, sans-serif';
+      const bw = ctx.measureText(label).width + 12 * z;
+      const bh = 15 * z;
+      const bx = x + 10 * z;
+      const by = y - bh / 2 - 1 * z;
+      roundRect(ctx, bx, by, bw, bh, 7 * z);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.fillStyle = accentInk;
+      ctx.fillText(label, bx + 6 * z, by + bh / 2);
+      ctx.font = Math.round(13 * z) + 'px "Segoe UI", system-ui, sans-serif';
     }
   }
 }
 
+// Разделитель между полем и редактором: ширина редактора запоминается.
+function setupSplit() {
+  const split = $('proj-split');
+  const panel = $('proj-file');
+  const saved = Number(localStorage.getItem('projFileW'));
+  if (saved) panel.style.width = saved + 'px';
+  split.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = panel.getBoundingClientRect().width;
+    const total = panel.parentElement.getBoundingClientRect().width;
+    document.body.classList.add('is-col-resize');
+    const move = (ev) => {
+      panel.style.width = Math.max(320, Math.min(total - 260, startW - (ev.clientX - startX))) + 'px';
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.classList.remove('is-col-resize');
+      localStorage.setItem('projFileW', String(Math.round(panel.getBoundingClientRect().width)));
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+  split.addEventListener('dblclick', () => {
+    panel.style.width = '';
+    localStorage.removeItem('projFileW');
+  });
+}
+
 setupGraph();
+setupSplit();

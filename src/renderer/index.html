@@ -92,7 +92,8 @@
       <button class="rail-btn" data-view="tools" title="Инструменты"><span class="ico" data-ico="tools"></span><span>Инструменты</span></button>
       <button class="rail-btn" data-view="admin" title="Админ" id="rail-admin" hidden><span class="ico" data-ico="shield"></span><span>Админ</span><i class="rail-badge" id="badge-admin" hidden></i></button>
       <div class="rail-spacer"></div>
-      <button class="rail-btn rail-me" data-view="profile" title="Профиль"><span id="rail-avatar"></span><span>Профиль</span></button>
+      <button class="rail-btn rail-set" data-view="profile" data-stab="app" title="Настройки: приложение и нейросети"><span class="ico" data-ico="gear"></span><span>Настройки</span></button>
+      <button class="rail-btn rail-me" data-view="profile" data-stab="profile" title="Профиль"><span id="rail-avatar"></span><span>Профиль</span></button>
     </nav>
 
     <!-- Главная -->
@@ -216,8 +217,30 @@
             <canvas id="proj-canvas"></canvas>
             <div class="proj-empty muted" id="proj-empty" hidden></div>
             <div class="proj-tip" id="proj-tip" hidden></div>
+            <div class="proj-topleft" id="proj-topleft" hidden>
+              <div class="seg seg-inline proj-viewseg" role="tablist">
+                <button class="seg-btn" type="button" data-pview="graph" title="Файлы на поле со связями">Схема</button>
+                <button class="seg-btn" type="button" data-pview="list" title="Файлы по папкам, с поиском. Ctrl+P">Список</button>
+              </div>
+              <div class="proj-hint" id="proj-hint" hidden></div>
+            </div>
+            <div class="proj-filelist" id="proj-filelist" hidden>
+              <input class="proj-search" id="proj-search" type="search" placeholder="Найти файл по имени или описанию" spellcheck="false">
+              <div class="proj-tree" id="proj-tree"></div>
+            </div>
+            <div class="proj-stage-tools" id="proj-stage-tools" hidden>
+              <button class="btn btn-s" type="button" id="proj-link-btn" title="Щёлкните два файла: связь появится или уберётся">Связать файлы</button>
+              <button class="btn btn-s proj-help-btn" type="button" id="proj-help-btn" title="Как работать с проектом">?</button>
+            </div>
             <button class="btn btn-s proj-console-btn" type="button" id="proj-console-btn" hidden>Консоль</button>
+            <div class="proj-zoom" id="proj-zoom" hidden>
+              <button class="btn btn-s" type="button" id="proj-zoom-out" title="Отдалить">-</button>
+              <button class="btn btn-s proj-zoom-val" type="button" id="proj-zoom-val" title="Вернуть масштаб 100%">100%</button>
+              <button class="btn btn-s" type="button" id="proj-zoom-in" title="Приблизить">+</button>
+              <button class="btn btn-s" type="button" id="proj-fit" title="Уместить все файлы на экране">Показать всё</button>
+            </div>
           </div>
+          <div class="proj-split" id="proj-split" title="Потяните, чтобы изменить ширину. Двойной щелчок: как было"></div>
           <aside class="proj-file" id="proj-file"></aside>
         </div>
         <div class="proj-console" id="proj-console" hidden></div>
@@ -406,92 +429,138 @@
       </div>
     </div>
 
-    <!-- Профиль -->
+    <!-- Настройки: три вкладки. Профиль (аккаунт), Приложение (вид и работа программы),
+         Нейросети (модели на этом компьютере). Вкладки переключает openSettings() в app.js. -->
     <div class="view view-profile" data-view-pane="profile" hidden>
       <div class="page">
-        <h1>Профиль</h1>
-        <div class="card">
-          <h2>Как вас видят</h2>
-          <div class="row">
-            <div id="prof-avatar" class="avatar-lg"></div>
-            <div class="grow">
-              <label class="field"><span>Имя</span><input id="prof-name" maxlength="32"></label>
-              <div class="muted small" id="prof-login"></div>
+        <div class="set-head">
+          <h1>Настройки</h1>
+          <div class="set-tabs" id="set-tabs" role="tablist">
+            <button class="set-tab" type="button" role="tab" data-stab="profile"><span class="ico" data-ico="user"></span><span>Профиль</span></button>
+            <button class="set-tab" type="button" role="tab" data-stab="app"><span class="ico" data-ico="gear"></span><span>Приложение</span></button>
+            <button class="set-tab" type="button" role="tab" data-stab="ai"><span class="ico" data-ico="chip"></span><span>Нейросети</span></button>
+          </div>
+        </div>
+
+        <!-- Профиль -->
+        <div class="set-pane" data-spane="profile">
+          <p class="muted set-lead">Как вас видит команда, вход в аккаунт и правила.</p>
+          <div class="card">
+            <h2>Как вас видят</h2>
+            <div class="row">
+              <div id="prof-avatar" class="avatar-lg"></div>
+              <div class="grow">
+                <label class="field"><span>Имя</span><input id="prof-name" maxlength="32"></label>
+                <div class="muted small" id="prof-login"></div>
+              </div>
+            </div>
+            <div class="field"><span>Цвет</span><div class="swatches" id="prof-colors"></div></div>
+            <div class="field"><span>Картинка</span><div class="presets" id="prof-presets"></div></div>
+            <button class="btn btn-accent" id="prof-save" type="button">Сохранить</button>
+          </div>
+          <div class="card">
+            <h2>Пароль</h2>
+            <form class="col" id="pass-form">
+              <input type="password" id="pass-old" placeholder="Текущий пароль" autocomplete="current-password">
+              <input type="password" id="pass-new" placeholder="Новый пароль, от 10 символов" autocomplete="new-password">
+              <button class="btn" type="submit">Сменить пароль</button>
+            </form>
+            <p class="muted small">После смены пароля остальные устройства выйдут из аккаунта.</p>
+          </div>
+          <div class="card">
+            <h2>Почта для восстановления</h2>
+            <div id="prof-mail"></div>
+          </div>
+          <div class="card">
+            <h2>Правила команды</h2>
+            <div class="row between">
+              <span class="muted small">Условия сотрудничества: ролики, тестирование, баллы, выплаты.</span>
+              <button class="btn" type="button" id="rules-open">Открыть</button>
             </div>
           </div>
-          <div class="field"><span>Цвет</span><div class="swatches" id="prof-colors"></div></div>
-          <div class="field"><span>Картинка</span><div class="presets" id="prof-presets"></div></div>
-          <button class="btn btn-accent" id="prof-save" type="button">Сохранить</button>
-        </div>
-        <div class="card">
-          <h2>Пароль</h2>
-          <form class="col" id="pass-form">
-            <input type="password" id="pass-old" placeholder="Текущий пароль" autocomplete="current-password">
-            <input type="password" id="pass-new" placeholder="Новый пароль, от 10 символов" autocomplete="new-password">
-            <button class="btn" type="submit">Сменить пароль</button>
-          </form>
-          <p class="muted small">После смены пароля остальные устройства выйдут из аккаунта.</p>
-        </div>
-        <div class="card">
-          <h2>Почта для восстановления</h2>
-          <div id="prof-mail"></div>
-        </div>
-        <div class="card">
-          <h2>Оформление</h2>
-          <div class="themes" id="theme-list"></div>
-          <div class="look-settings" id="look-settings"></div>
-        </div>
-        <div class="card">
-          <h2>Юна, ваш помощник</h2>
-          <div id="core-settings"></div>
-        </div>
-        <div class="card">
-          <h2>Музыка и звуки</h2>
-          <div id="sound-settings"></div>
-        </div>
-        <div class="card">
-          <h2>Окна и видеокарта</h2>
-          <div id="win-settings"></div>
-        </div>
-        <div class="card">
-          <h2>Правила команды</h2>
-          <div class="row between">
-            <span class="muted small">Условия сотрудничества: ролики, тестирование, баллы, выплаты.</span>
-            <button class="btn" type="button" id="rules-open">Открыть</button>
+          <div class="card">
+            <h2>Аккаунт</h2>
+            <div class="row between">
+              <span class="muted small">Чтобы вернуться, понадобятся логин и пароль.</span>
+              <button class="btn btn-danger-ghost" type="button" id="logout">Выйти из аккаунта</button>
+            </div>
           </div>
         </div>
-        <div class="card" id="helper-card">
-          <h2>Голосовой помощник</h2>
-          <div id="helper-settings"></div>
+
+        <!-- Приложение -->
+        <div class="set-pane" data-spane="app" hidden>
+          <p class="muted set-lead">Как выглядит и как работает сама программа на этом компьютере.</p>
+          <div class="card" id="app-theme-card">
+            <h2>Тема приложения</h2>
+            <p class="muted small">Цвета, фон и панели всех разделов. Картинка главной выбирается отдельно, ниже.</p>
+            <div class="app-themes" id="app-theme-list"></div>
+            <div id="app-look-settings"></div>
+          </div>
+          <div class="card" id="home-look-card">
+            <h2>Картинка главной</h2>
+            <p class="muted small">Фон главной страницы и экрана входа. "Под картинку главной" в теме приложения берёт цвета отсюда.</p>
+            <div class="themes" id="theme-list"></div>
+            <div id="home-look-settings"></div>
+          </div>
+          <div class="card">
+            <h2>Анимации и масштаб</h2>
+            <div class="look-settings" id="look-settings"></div>
+          </div>
+          <div class="card">
+            <h2>Юна, ваш помощник</h2>
+            <div id="core-settings"></div>
+          </div>
+          <div class="card">
+            <h2>Уведомления</h2>
+            <label class="check"><input type="checkbox" id="set-notify"> Уведомления о новых сообщениях, когда окно свёрнуто</label>
+            <label class="check"><input type="checkbox" id="set-notify-only"> Уведомлять только о личных сообщениях и когда меня упомянули через @</label>
+          </div>
+          <div class="card">
+            <h2>Музыка и звуки</h2>
+            <div id="sound-settings"></div>
+          </div>
+          <div class="card">
+            <h2>Окна и видеокарта</h2>
+            <div id="win-settings"></div>
+          </div>
+          <div class="card">
+            <h2>Язык и сервер</h2>
+            <div class="field">
+              <span>Язык / Language</span>
+              <div class="row"><select id="set-lang"><option value="auto">Как в Windows</option><option value="ru">Русский</option><option value="en">English</option></select></div>
+            </div>
+            <div class="field">
+              <span>Сервер</span>
+              <div class="row"><input id="set-server" spellcheck="false"><button class="btn" type="button" id="set-server-save">Сохранить</button></div>
+            </div>
+            <div class="row between">
+              <div class="row gap-s">
+                <button class="btn btn-s" type="button" data-legal="privacy">Конфиденциальность</button>
+                <button class="btn btn-s" type="button" data-legal="licenses">Лицензии</button>
+              </div>
+              <span class="muted small" id="app-version"></span>
+            </div>
+          </div>
         </div>
-        <div class="card" id="analyst-card">
-          <h2>Аналитик</h2>
-          <div id="analyst-settings"></div>
-        </div>
-        <div class="card">
-          <h2>Приложение</h2>
-          <label class="check"><input type="checkbox" id="set-notify"> Уведомления о новых сообщениях, когда окно свёрнуто</label>
-          <label class="check"><input type="checkbox" id="set-notify-only"> Уведомлять только о личных сообщениях и когда меня упомянули через @</label>
-          <label class="check"><input type="checkbox" id="set-autoread"> Читать вслух новые сообщения и ответы ассистента, когда они на экране</label>
-          <div class="field">
-            <span>Голос озвучки</span>
-            <div id="tts-settings"></div>
+
+        <!-- Нейросети -->
+        <div class="set-pane" data-spane="ai" hidden>
+          <p class="muted set-lead">Модели работают на этом компьютере, без сервера. Каждая скачивается отдельно и только по желанию, удалить можно в любой момент.</p>
+          <div class="card" id="helper-card">
+            <h2>Голосовой помощник</h2>
+            <div id="helper-settings"></div>
           </div>
-          <div class="field">
-            <span>Язык / Language</span>
-            <div class="row"><select id="set-lang"><option value="auto">Как в Windows</option><option value="ru">Русский</option><option value="en">English</option></select></div>
+          <div class="card" id="analyst-card">
+            <h2>Аналитик</h2>
+            <div id="analyst-settings"></div>
           </div>
-          <div class="field">
-            <span>Сервер</span>
-            <div class="row"><input id="set-server" spellcheck="false"><button class="btn" type="button" id="set-server-save">Сохранить</button></div>
-          </div>
-          <div class="row gap-s">
-            <button class="btn btn-s" type="button" data-legal="privacy">Конфиденциальность</button>
-            <button class="btn btn-s" type="button" data-legal="licenses">Лицензии</button>
-          </div>
-          <div class="row between">
-            <span class="muted small" id="app-version"></span>
-            <button class="btn btn-danger-ghost" type="button" id="logout">Выйти из аккаунта</button>
+          <div class="card" id="tts-card">
+            <h2>Чтение вслух</h2>
+            <label class="check"><input type="checkbox" id="set-autoread"> Читать вслух новые сообщения и ответы ассистента, когда они на экране</label>
+            <div class="field">
+              <span>Голос озвучки</span>
+              <div id="tts-settings"></div>
+            </div>
           </div>
         </div>
       </div>

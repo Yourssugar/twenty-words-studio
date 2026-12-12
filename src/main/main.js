@@ -110,6 +110,9 @@ const isBool = (x) => typeof x === 'boolean';
 const numIn = (lo, hi) => (x) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
 const LOOK = {
   bgImage: [isBool, true], // картинка сезона на фоне
+  // Тема приложения: цвета и фон всех разделов (список в renderer/themes.js, APP_THEMES).
+  appTheme: [(x) => typeof x === 'string' && /^[a-z0-9-]{1,30}$/.test(x), 'match'],
+  pageDeco: [isBool, true], // подсветка, узор и значок раздела на фоне страниц
   bgDim: [numIn(0, 90), 35], // затемнение картинки, %
   particles: [isBool, true], // сезонные частицы поверх картинки
   todayScreen: [isBool, true], // экран "Сегодня" при первом входе за день
@@ -1431,7 +1434,7 @@ function registerIpc() {
     if (a.musicRadios !== undefined) patch.musicRadios = cleanRadios(a.musicRadios);
     const after = saveSettings(patch);
     if (patch.zoom && win) win.webContents.setZoomFactor(after.zoom / 100);
-    if (patch.theme && browser) browser.themeChanged();
+    if ((patch.theme || patch.appTheme) && browser) browser.themeChanged();
     if (patch.gpuHigh !== undefined && process.platform === 'win32') setWindowsGpuPreference(after.gpuHigh);
     if (patch.helperGlobal !== undefined) helperShortcut();
     // Видеокарта и ускорение меняются только при запуске.
@@ -1665,7 +1668,7 @@ if (!app.requestSingleInstanceLock()) {
     core = new Core({ client });
     browser = new Browser({
       icon: ICON,
-      themeOf: () => ({ theme: getSettings().theme, extra: EXTRA_THEMES }),
+      themeOf: () => ({ theme: getSettings().theme, appTheme: getSettings().appTheme, extra: EXTRA_THEMES }),
       onAudio: (on) => send('browser:audio', { on }),
       studio: config.browser && config.browser.studio,
     });

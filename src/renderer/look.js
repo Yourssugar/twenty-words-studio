@@ -1,7 +1,8 @@
 'use strict';
-// Оформление: своя полоса заголовка, картинка сезона и её затемнение, анимации,
-// масштаб, звуки интерфейса, окна редакторов и видеокарта. Настройки хранит главный
-// процесс (settings.json), здесь они применяются и рисуется их карточка в профиле.
+// Оформление: своя полоса заголовка, картинка сезона и её затемнение, фон страниц,
+// анимации, масштаб, звуки интерфейса, окна редакторов и видеокарта. Настройки хранит
+// главный процесс (settings.json), здесь они применяются и рисуются их карточки
+// во вкладке "Приложение" настроек.
 
 const LOOK = { s: null, full: false, gpu: null };
 
@@ -22,6 +23,7 @@ function applyLook(s) {
   const root = document.documentElement;
   root.dataset.motion = motionLevel();
   root.classList.toggle('no-bg-image', LOOK.s.bgImage === false);
+  root.classList.toggle('no-page-deco', LOOK.s.pageDeco === false);
   root.style.setProperty('--bg-dim', (LOOK.s.bgDim ?? 35) + '%');
   root.style.setProperty('--zoom', String((LOOK.s.zoom || 100) / 100));
   syncTitlebar();
@@ -53,13 +55,13 @@ function syncTitlebar() {
 
 // Тема поменялась: перекрасить и полосу заголовка.
 const applyThemeBase = applyTheme;
-applyTheme = function (id) {
-  const t = applyThemeBase(id);
+applyTheme = function (id, appId) {
+  const t = applyThemeBase(id, appId);
   syncTitlebar();
   return t;
 };
 
-const SECTION_NAMES = { home: tr('Главная'), chat: tr('Чат'), projects: tr('Проекты'), assistant: tr('Ассистент'), contrib: tr('Вклад'), bugs: tr('Баг-репорты'), materials: tr('Материалы'), tools: tr('Инструменты'), admin: tr('Админ'), profile: tr('Профиль') };
+const SECTION_NAMES = { home: tr('Главная'), chat: tr('Чат'), projects: tr('Проекты'), assistant: tr('Ассистент'), contrib: tr('Вклад'), bugs: tr('Баг-репорты'), materials: tr('Материалы'), tools: tr('Инструменты'), admin: tr('Админ'), profile: tr('Настройки') };
 function setTitleSection(view) {
   const el = $('tb-section');
   if (el) el.textContent = SECTION_NAMES[view] || '';
@@ -107,7 +109,7 @@ function uiSound(kind) {
   }
 }
 
-// ---------- карточки в профиле ----------
+// ---------- карточки в настройках ----------
 
 async function saveLook(patch) {
   try {
@@ -146,10 +148,20 @@ async function renderLookSettings(s) {
   const dim = h('input', { type: 'range', min: '0', max: '80', step: '5', value: String(s.bgDim) });
   dim.addEventListener('input', () => applyLook({ bgDim: Number(dim.value) }));
   dim.addEventListener('change', () => saveLook({ bgDim: Number(dim.value) }));
+  const homeLook = $('home-look-settings');
+  if (homeLook) {
+    homeLook.innerHTML = '';
+    homeLook.append(
+      checkOf(tr('Картинка темы на фоне главной и входа'), s.bgImage, (v) => saveLook({ bgImage: v })),
+      checkOf(tr('Частицы поверх картинки: снег, листья, пузыри, искры, дождь, огни'), s.particles, (v) => saveLook({ particles: v })),
+      h('div', { class: 'field' }, h('span', { text: tr('Затемнение картинки: ') + s.bgDim + '%' }), dim));
+  }
+  const appLook = $('app-look-settings');
+  if (appLook) {
+    appLook.innerHTML = '';
+    appLook.append(checkOf(tr('Подсветка, узор и значок раздела на фоне страниц'), s.pageDeco !== false, (v) => saveLook({ pageDeco: v })));
+  }
   look.append(
-    checkOf(tr('Картинка темы на фоне главной и входа'), s.bgImage, (v) => saveLook({ bgImage: v })),
-    checkOf(tr('Частицы поверх картинки: снег, листья, пузыри, искры, дождь, огни'), s.particles, (v) => saveLook({ particles: v })),
-    h('div', { class: 'field' }, h('span', { text: tr('Затемнение картинки: ') + s.bgDim + '%' }), dim),
     h('div', { class: 'field' }, h('span', { text: tr('Анимации') }),
       segOf([['auto', tr('Как в Windows')], ['all', tr('Все')], ['soft', tr('Мягкие')], ['off', tr('Выключены')]], s.motion, (v) => saveLook({ motion: v }))),
     checkOf(tr('Короткий праздник: подтверждённый отчёт, цель месяца, первый переход по ссылке'), s.celebrate, (v) => saveLook({ celebrate: v })),

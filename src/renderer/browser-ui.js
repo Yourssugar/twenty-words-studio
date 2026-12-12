@@ -54,7 +54,7 @@ function letter(text, cls) {
 
 function applyBrowserTheme(t) {
   for (const x of t.extra || []) if (!THEMES.some((y) => y.id === x.id)) THEMES.push(x);
-  applyTheme(t.theme);
+  applyTheme(t.theme, t.appTheme);
   // Кнопки окна рисует Windows: красим их под полосу вкладок.
   requestAnimationFrame(() => {
     const cs = getComputedStyle($('b-tabs'));
