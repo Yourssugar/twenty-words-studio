@@ -440,6 +440,7 @@ window.addEventListener('online', () => S.me && studio.chat.connect());
 
 studio.chat.onStatus(setStatus);
 studio.auth.onSignedOut(() => {
+  if (typeof callsSignedOut === 'function') callsSignedOut();
   S.me = null;
   S.msgs.clear();
   S.stale.clear();
@@ -475,6 +476,7 @@ studio.chat.onEvent((ev) => {
       // остальные при открытии. До тех пор видно то, что было (и что сохранено на диске).
       for (const k of S.msgs.keys()) S.stale.add(k);
       $('rail-admin').hidden = S.me.role !== 'admin';
+      if (typeof callsReady === 'function') callsReady(ev);
       renderMeBadge();
       if (typeof coreStart === 'function') coreStart(); // Юна ждала, пока станет известно, кто вошёл
       if (!S.rooms.has(S.room) && !S.room.startsWith('dm:')) S.room = 'work';
@@ -534,6 +536,10 @@ studio.chat.onEvent((ev) => {
       }
       break;
     }
+
+    case 'call':
+      if (typeof onCallEvent === 'function') onCallEvent(ev);
+      break;
 
     case 'rules':
       if (typeof checkRules === 'function') checkRules();
@@ -704,6 +710,8 @@ function renderHeader() {
   } else {
     const u = S.users.get(peerOf(S.room));
     sub = u ? seenLabel(u) : '';
+    const callBtn = u && typeof callButton === 'function' ? callButton(u) : null;
+    if (callBtn) tools.append(callBtn);
   }
   $('chat-sub').textContent = sub;
   $('composer-text').placeholder = tr('Сообщение: ') + roomTitle(S.room);

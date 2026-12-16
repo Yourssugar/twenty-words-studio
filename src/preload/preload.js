@@ -35,6 +35,11 @@ contextBridge.exposeInMainWorld('studio', {
     onStatus: on('chat:status'),
     onOpenRoom: on('app:openRoom'),
   },
+  calls: {
+    send: (obj) => call('call:send', obj),
+    ice: () => call('call:ice'),
+    active: (on) => call('call:active', { on: !!on }),
+  },
   api: {
     me: () => call('api:me'),
     updateMe: (patch) => call('api:updateMe', patch),

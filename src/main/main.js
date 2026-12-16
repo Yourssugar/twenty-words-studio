@@ -3,12 +3,13 @@
 // делает этот процесс, а интерфейс вызывает только функции из preload.js.
 
 const { tr, setLang, pickLang, getLang } = require('./i18n');
-const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor, globalShortcut, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, clipboard, Notification, Menu, safeStorage, dialog, screen, powerMonitor, globalShortcut, desktopCapturer, powerSaveBlocker } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { StudioClient, normalizeServerUrl } = require('./client');
+const { TurnBridge } = require('./turnbridge');
 const { ChatStore } = require('./chatstore');
 const { Tools, registerScheme } = require('./tools');
 const { Tts } = require('./tts');
@@ -432,9 +433,46 @@ function setupClient() {
       names.set(ev.u.id, ev.u.name);
     } else if (ev.t === 'msg') {
       maybeNotify(ev.m);
+    } else if (ev.t === 'call') {
+      notifyCall(ev);
     }
     send('chat:event', ev);
   });
+  turnBridge = new TurnBridge({
+    WebSocketImpl: WebSocket,
+    wsUrl: () => client.base.replace(/^http/, 'ws') + '/api/calls/turn',
+    token: () => client.token,
+  });
+}
+
+// ---------- звонки ----------
+
+let turnBridge = null;
+let callBlocker = -1; // powerSaveBlocker: пока идёт звонок, система не усыпляет приложение
+let callNote = null; // уведомление о входящем, убираем, когда звонок кончился
+
+// Входящий звонок и пропущенный: уведомление Windows, если окно не на виду.
+// Звонок слышно и в режиме фокуса: это не сообщение, которое может подождать.
+function notifyCall(ev) {
+  if (ev.op === 'end' && callNote) {
+    callNote.close();
+    callNote = null;
+  }
+  if (!win || win.isFocused() || !getSettings().notifications) return;
+  const missed = ev.op === 'end' && (ev.reason === 'cancelled' || ev.reason === 'no_answer') && ev.from && ev.from !== myId;
+  if (ev.op !== 'invite' && !missed) return;
+  win.flashFrame(true);
+  if (!Notification.isSupported()) return;
+  const who = names.get(ev.from) || tr('Собеседник');
+  const n = new Notification({ title: ev.op === 'invite' ? tr('Звонит {0}', who) : tr('Пропущенный звонок'), body: ev.op === 'invite' ? tr('Откройте приложение, чтобы ответить') : who, icon: ICON, silent: ev.op !== 'invite' });
+  n.on('click', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+  if (ev.op === 'invite') callNote = n;
 }
 
 let doNotDisturb = false; // режим фокуса в интерфейсе: без уведомлений о сообщениях
@@ -769,7 +807,7 @@ function registerIpc() {
   }));
   handle('chat:drop', (a) => {
     const cid = str(a.cid, 64);
-    client.drop(cid);
+    client.unqueue(cid);
     chatStore.dropVoice(cid);
     return true;
   });
@@ -792,6 +830,50 @@ function registerIpc() {
     if (a.room) q.set('room', str(a.room, 64));
     return client.request('GET', '/api/chat/search?' + q.toString(), undefined, { timeout: 20000 });
   });
+  // Звонки (calls.js): сигналы через чат, ICE-серверы, мост к coturn.
+  const CALL_OPS = new Set(['invite', 'accept', 'decline', 'hangup', 'sdp', 'ice', 'mute', 'restart']);
+  handle('call:send', (a) => {
+    const op = str(a.op, 16);
+    const id = String(a.call || '');
+    if (!CALL_OPS.has(op) || !/^[a-z0-9]{12,40}$/.test(id)) return false;
+    const obj = { t: 'call', op, call: id };
+    if (op === 'invite') {
+      obj.to = int(a.to);
+      obj.kind = a.kind === 'video' ? 'video' : 'audio';
+    }
+    if (op === 'sdp' && a.sdp && typeof a.sdp.sdp === 'string' && ['offer', 'answer'].includes(a.sdp.type)) obj.sdp = { type: a.sdp.type, sdp: a.sdp.sdp.slice(0, 30000) };
+    if (op === 'ice' && a.cand && typeof a.cand.candidate === 'string') {
+      obj.cand = { candidate: a.cand.candidate.slice(0, 600), sdpMid: a.cand.sdpMid == null ? null : str(a.cand.sdpMid, 32), sdpMLineIndex: a.cand.sdpMLineIndex == null ? null : int(a.cand.sdpMLineIndex) };
+    }
+    if (op === 'mute') obj.on = a.on === true;
+    if ((op === 'sdp' && !obj.sdp) || (op === 'ice' && !obj.cand)) return false;
+    return client.sendCall(obj);
+  });
+  handle('call:ice', async () => {
+    const r = await client.request('GET', '/api/calls/ice', undefined, { timeout: 10000 });
+    const servers = [];
+    if (Array.isArray(r.stun) && r.stun.length) servers.push({ urls: r.stun.filter((u) => typeof u === 'string' && u.startsWith('stun:')).slice(0, 4) });
+    if (r.turn && r.turn.username && r.turn.credential) {
+      const port = await turnBridge.start();
+      servers.push({ urls: `turn:127.0.0.1:${port}?transport=tcp`, username: str(r.turn.username, 64), credential: str(r.turn.credential, 64) });
+    }
+    return { iceServers: servers };
+  });
+  handle('call:active', (a) => {
+    if (a.on) {
+      if (callBlocker < 0) callBlocker = powerSaveBlocker.start('prevent-app-suspension');
+    } else {
+      if (callBlocker >= 0) powerSaveBlocker.stop(callBlocker);
+      callBlocker = -1;
+      turnBridge.stop();
+      if (callNote) {
+        callNote.close();
+        callNote = null;
+      }
+    }
+    return true;
+  });
+
   // История на диске: показать переписку без сети.
   handle('cache:load', () => (client.signedIn ? chatStore.loadCache(client.base) : null));
   handle('cache:save', (a) => {

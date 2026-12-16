@@ -1493,3 +1493,32 @@ html.app-mono .set-tab, html.app-mono .rail-btn, html.app-mono .tb-title { font-
 .am-card b + b { width: 45%; margin-top: 6px; }
 .am-dot { right: 12px; bottom: 9px; width: 28px; height: 9px; border-radius: 5px; background: var(--tc); box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 70%, transparent); }
 .app-tile .theme-name { margin-top: 2px; }
+
+/* ---------- звонки (calls.js) ---------- */
+
+.call-ico { display: inline-grid; place-items: center; }
+.call-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.call-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Полоска звонка видна в любом разделе: можно ходить по приложению и говорить. */
+.call-bar {
+  position: fixed; top: calc(var(--tb-h) + 8px); left: 50%; transform: translateX(-50%);
+  z-index: 85; display: flex; align-items: center; gap: 10px;
+  min-width: 340px; max-width: min(560px, calc(100vw - 40px));
+  padding: 8px 10px 8px 8px; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 94%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+}
+.call-bar.is-incoming { border-color: var(--ok); box-shadow: 0 14px 40px rgba(0, 0, 0, .45), 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent); }
+.call-bar.is-bad { border-color: var(--accent); }
+.call-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.call-text { display: flex; flex-direction: column; min-width: 0; }
+.call-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-state { font-variant-numeric: tabular-nums; }
+.call-bar.is-bad .call-note { color: var(--accent-2); }
+.call-accept { background: var(--ok); border-color: var(--ok); color: #06140e; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.call-accept:hover { background: color-mix(in srgb, var(--ok) 82%, #ffffff); }
+.call-mute.is-on { background: color-mix(in srgb, var(--danger) 22%, var(--panel-3)); border-color: var(--danger); }
+.call-mute .call-ico svg { width: 18px; height: 18px; }

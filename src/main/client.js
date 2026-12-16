@@ -539,9 +539,19 @@ class StudioClient extends EventEmitter {
     return [...this.queue.values()].map((q) => q.obj);
   }
 
-  /** Убрать сообщение из очереди (человек нажал "убрать" у неотправленного). */
-  drop(cid) {
+  /**
+   * Убрать сообщение из очереди (человек нажал "убрать" у неотправленного).
+   * Раньше называлось drop(cid) и затирало drop() выше: мёртвое соединение тогда
+   * не переподключалось само, пока система не заметит обрыв.
+   */
+  unqueue(cid) {
     if (this.queue.delete(cid)) this.saveQueue();
+  }
+
+  /** Сигналы звонка: только сразу, без очереди (через минуту они уже никому не нужны). */
+  sendCall(obj) {
+    if (!obj || obj.t !== 'call' || this.status !== 'online') return false;
+    return this.raw(obj);
   }
 
   /**
