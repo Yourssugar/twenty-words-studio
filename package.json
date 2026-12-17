@@ -1,7 +1,7 @@
 {
   "name": "twenty-words-studio",
   "productName": "Twenty Words Studio",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "description": "Рабочее приложение команды Twenty Words Studio",
   "main": "src/main/main.js",
   "author": "Twenty Words Studio",
@@ -22,8 +22,18 @@
       "!src/assets/emoji/twi/**",
       "data/config.json",
       "data/tools.json",
-      "package.json"
+      "package.json",
+      "!node_modules/uiohook-napi/libuiohook/**",
+      "!node_modules/uiohook-napi/src/**",
+      "!node_modules/uiohook-napi/binding.gyp",
+      "!node_modules/uiohook-napi/prebuilds/darwin-*/**",
+      "!node_modules/uiohook-napi/prebuilds/linux-*/**",
+      "!node_modules/uiohook-napi/prebuilds/win32-arm64/**"
     ],
+    "asarUnpack": [
+      "node_modules/uiohook-napi/prebuilds/**"
+    ],
+    "npmRebuild": false,
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
@@ -51,6 +61,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "electron-updater": "^6.3.0"
+    "electron-updater": "^6.3.0",
+    "uiohook-napi": "^1.5.5"
   }
 }

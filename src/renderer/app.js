@@ -1307,6 +1307,7 @@ async function renderProfile() {
   renderAppThemes(s.appTheme);
   renderLookSettings(s);
   if (typeof renderCoreSettings === 'function') renderCoreSettings();
+  if (typeof renderCallSettings === 'function') renderCallSettings(s);
   $('set-notify').checked = s.notifications;
   $('set-notify-only').checked = s.notifyOnly;
   $('set-lang').value = s.lang || 'ru';

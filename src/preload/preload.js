@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('studio', {
     send: (obj) => call('call:send', obj),
     ice: () => call('call:ice'),
     active: (on) => call('call:active', { on: !!on }),
+    ptt: (code) => call('call:ptt', { code: code || '' }),
+    onPtt: on('call:ptt'),
+    pttAdmin: (action) => call('call:pttAdmin', { action }),
+    onPttStatus: on('call:pttStatus'),
   },
   api: {
     me: () => call('api:me'),

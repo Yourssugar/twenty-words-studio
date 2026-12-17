@@ -10,6 +10,8 @@ const os = require('os');
 const path = require('path');
 const { StudioClient, normalizeServerUrl } = require('./client');
 const { TurnBridge } = require('./turnbridge');
+const { PttKey, SPEC_RE: PTT_SPEC_RE } = require('./pttkey');
+const { AdminKey, runPttHelper } = require('./pttadmin');
 const { ChatStore } = require('./chatstore');
 const { Tools, registerScheme } = require('./tools');
 const { Tts } = require('./tts');
@@ -138,6 +140,12 @@ const LOOK = {
   editorsMode: [oneOf('window', 'maximized', 'fullscreen'), 'window'],
   linksInBrowser: [isBool, true], // ссылки из чата: во встроенном браузере или в системном
   notifyOnly: [isBool, false], // уведомлять только о личных и @упоминаниях
+  // Микрофон в звонке: open (включён, кнопка выключает) или ptt (только пока держишь клавишу).
+  // Клавиша: KeyboardEvent.code (не зависит от раскладки), сочетание через "+" или кнопка
+  // мыши, формат в pttkey.js.
+  callMic: [oneOf('open', 'ptt'), 'open'],
+  callPttKey: [(x) => typeof x === 'string' && PTT_SPEC_RE.test(x), 'ControlRight'],
+  callPttAdmin: [isBool, false], // клавиша и в программах от администратора (pttadmin.js)
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
   lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
@@ -450,6 +458,30 @@ function setupClient() {
 let turnBridge = null;
 let callBlocker = -1; // powerSaveBlocker: пока идёт звонок, система не усыпляет приложение
 let callNote = null; // уведомление о входящем, убираем, когда звонок кончился
+// Клавиша "говорить" работает и в других окнах (pttkey.js), а по настройке и в
+// программах от администратора (pttadmin.js). Пока помощник от администратора на
+// связи, клавишу слушает только он: он видит нажатия во всех окнах.
+let pttSpec = '';
+let pttAdminAsked = false; // сами показываем окно UAC не больше раза за запуск
+const pttKey = new PttKey({ onChange: (down) => send('call:ptt', { down }) });
+const pttAdmin = new AdminKey({
+  exe: process.execPath,
+  args: app.isPackaged ? [] : [app.getAppPath()],
+  onChange: (down) => send('call:ptt', { down }),
+  onStatus: (status) => {
+    pttApply();
+    send('call:pttStatus', { status });
+  },
+});
+
+function pttApply() {
+  if (pttAdmin.connected) {
+    pttKey.stop();
+    pttAdmin.set(pttSpec);
+    return true;
+  }
+  return pttKey.set(pttSpec);
+}
 
 // Входящий звонок и пропущенный: уведомление Windows, если окно не на виду.
 // Звонок слышно и в режиме фокуса: это не сообщение, которое может подождать.
@@ -831,22 +863,23 @@ function registerIpc() {
     return client.request('GET', '/api/chat/search?' + q.toString(), undefined, { timeout: 20000 });
   });
   // Звонки (calls.js): сигналы через чат, ICE-серверы, мост к coturn.
-  const CALL_OPS = new Set(['invite', 'accept', 'decline', 'hangup', 'sdp', 'ice', 'mute', 'restart']);
+  const CALL_OPS = new Set(['hello', 'invite', 'add', 'remove', 'accept', 'decline', 'hangup', 'sdp', 'ice', 'mute', 'restart']);
   handle('call:send', (a) => {
     const op = str(a.op, 16);
     const id = String(a.call || '');
-    if (!CALL_OPS.has(op) || !/^[a-z0-9]{12,40}$/.test(id)) return false;
+    if (!CALL_OPS.has(op)) return false;
+    if (op === 'hello') return client.sendCall({ t: 'call', op, v: 2 });
+    if (!/^[a-z0-9]{12,40}$/.test(id)) return false;
     const obj = { t: 'call', op, call: id };
-    if (op === 'invite') {
-      obj.to = int(a.to);
-      obj.kind = a.kind === 'video' ? 'video' : 'audio';
-    }
+    if (['invite', 'add', 'sdp', 'ice', 'restart'].includes(op) && int(a.to)) obj.to = int(a.to);
+    if (op === 'invite') obj.kind = a.kind === 'video' ? 'video' : 'audio';
+    if (op === 'remove') obj.user = int(a.user);
     if (op === 'sdp' && a.sdp && typeof a.sdp.sdp === 'string' && ['offer', 'answer'].includes(a.sdp.type)) obj.sdp = { type: a.sdp.type, sdp: a.sdp.sdp.slice(0, 30000) };
     if (op === 'ice' && a.cand && typeof a.cand.candidate === 'string') {
       obj.cand = { candidate: a.cand.candidate.slice(0, 600), sdpMid: a.cand.sdpMid == null ? null : str(a.cand.sdpMid, 32), sdpMLineIndex: a.cand.sdpMLineIndex == null ? null : int(a.cand.sdpMLineIndex) };
     }
     if (op === 'mute') obj.on = a.on === true;
-    if ((op === 'sdp' && !obj.sdp) || (op === 'ice' && !obj.cand)) return false;
+    if ((op === 'sdp' && !obj.sdp) || (op === 'ice' && !obj.cand) || ((op === 'invite' || op === 'add') && !obj.to) || (op === 'remove' && !obj.user)) return false;
     return client.sendCall(obj);
   });
   handle('call:ice', async () => {
@@ -860,18 +893,44 @@ function registerIpc() {
     return { iceServers: servers };
   });
   handle('call:active', (a) => {
+    // В свёрнутом окне Chromium замедляет таймеры, а на них держатся переподключение,
+    // таймауты звонка и подсветка говорящего. На время звонка замедление выключаем.
+    if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!a.on);
     if (a.on) {
       if (callBlocker < 0) callBlocker = powerSaveBlocker.start('prevent-app-suspension');
     } else {
       if (callBlocker >= 0) powerSaveBlocker.stop(callBlocker);
       callBlocker = -1;
       turnBridge.stop();
+      pttSpec = '';
+      pttKey.stop();
+      pttAdmin.set(''); // сам помощник остаётся до конца работы студии: второй раз UAC не нужен
       if (callNote) {
         callNote.close();
         callNote = null;
       }
     }
     return true;
+  });
+
+  // Режим "по кнопке" в звонке: слушать клавишу во всей системе или перестать.
+  handle('call:ptt', (a) => {
+    pttSpec = typeof a.code === 'string' && PTT_SPEC_RE.test(a.code) ? a.code : '';
+    if (pttSpec && getSettings().callPttAdmin && process.platform === 'win32' && !pttAdminAsked && pttAdmin.status === 'off') {
+      pttAdminAsked = true;
+      pttAdmin.start();
+    }
+    const global = pttApply();
+    return { global, admin: pttAdmin.status, error: pttSpec && !global && pttKey.error ? str(pttKey.error, 200) : '' };
+  });
+  // Помощник от администратора: start (окно UAC), stop или просто узнать состояние.
+  handle('call:pttAdmin', (a) => {
+    if (a.action === 'start') {
+      if (process.platform !== 'win32') throw Object.assign(new Error('unsupported'), { code: 'unsupported' });
+      pttAdminAsked = true;
+      pttAdmin.start();
+    } else if (a.action === 'stop') pttAdmin.stop();
+    return pttAdmin.status;
   });
 
   // История на диске: показать переписку без сети.
@@ -1659,7 +1718,10 @@ function helperShortcut() {
 registerScheme([schemePrivileges, musicPrivileges]);
 setupGpu();
 
-if (!app.requestSingleInstanceLock()) {
+if (process.argv.includes('--ptt-helper')) {
+  // Этот процесс запущен от администратора только ради клавиши "говорить" (pttadmin.js).
+  runPttHelper(app, process.argv, (onChange) => new PttKey({ onChange }));
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -1768,6 +1830,8 @@ if (!app.requestSingleInstanceLock()) {
     if (analyst) analyst.stop();
     if (images) images.stopDraw();
     if (helperTimers) helperTimers.stop();
+    pttKey.stop();
+    pttAdmin.stop();
   });
 
   app.on('window-all-closed', () => {
