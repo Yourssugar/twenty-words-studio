@@ -35,7 +35,8 @@ const CALL_MAX = 6;
 let CALLS_ON = false; // сервер умеет звонки (поле calls в ready)
 let CALLS_GROUP = false; // и групповые (calls: 2)
 let CALL = null;
-const CALL_PREFS = { mic: 'open', key: 'ControlRight', admin: false };
+const CALL_PREFS = { mic: 'open', key: 'ControlRight', admin: false, relayOnly: false };
+let CALL_REPORT = null; // { at, text }: как прошёл последний звонок, для настроек
 let pttDown = false;
 let pttGlobal = false; // main слушает клавишу во всей системе
 let pttSent = ''; // какую клавишу последней просили слушать
@@ -48,6 +49,7 @@ studio.settings.get().then((r) => {
     CALL_PREFS.mic = r.data.callMic || 'open';
     CALL_PREFS.key = r.data.callPttKey || 'ControlRight';
     CALL_PREFS.admin = !!r.data.callPttAdmin;
+    CALL_PREFS.relayOnly = !!r.data.callRelayOnly;
   }
 }, () => {});
 
@@ -334,10 +336,13 @@ async function peerPC(p) {
   const cfg = await c.ice;
   if (CALL !== c || c.peers.get(p.uid) !== p) throw new Error('gone');
   if (p.pc) return p.pc;
-  const pc = new RTCPeerConnection({ iceServers: cfg.iceServers || [], bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
+  // "Только через сервер": проверка моста и coturn, как у людей за мобильным интернетом.
+  const pc = new RTCPeerConnection({ iceServers: cfg.iceServers || [], iceTransportPolicy: CALL_PREFS.relayOnly ? 'relay' : 'all', bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
   p.pc = pc;
   p.audio = new Audio();
+  p.lc = {};
   pc.onicecandidate = (e) => {
+    if (e.candidate) p.lc[e.candidate.type || '?'] = (p.lc[e.candidate.type || '?'] || 0) + 1;
     if (e.candidate && CALL === c) callSig('ice', { to: p.uid, cand: e.candidate.toJSON() });
   };
   pc.ontrack = (e) => {
@@ -522,6 +527,77 @@ async function callStats() {
   if (CALL === c) renderCallBar();
 }
 
+// Для отчёта о звонке: что видно по ICE у каждого собеседника. Раз в 2 с, пока звонок
+// идёт, чтобы после конца звонка (соединения уже закрыты) было что показать.
+async function callDiag() {
+  const c = CALL;
+  if (!c) return;
+  for (const p of c.peers.values()) {
+    if (!p.pc) continue;
+    let st;
+    try {
+      st = await p.pc.getStats();
+    } catch {
+      continue;
+    }
+    const pairs = {};
+    let sel = '';
+    let up = 0;
+    let down = 0;
+    st.forEach((r) => {
+      if (r.type === 'candidate-pair') {
+        pairs[r.state] = (pairs[r.state] || 0) + 1;
+        if (r.nominated && r.state === 'succeeded') {
+          const l = st.get(r.localCandidateId);
+          const rm = st.get(r.remoteCandidateId);
+          sel = `${l ? l.candidateType : '?'} - ${rm ? rm.candidateType : '?'}`;
+        }
+      }
+      if (r.type === 'transport') {
+        up = r.bytesSent || 0;
+        down = r.bytesReceived || 0;
+      }
+    });
+    p.diag = { pairs, sel, up, down, conn: p.pc.connectionState, ice: p.pc.iceConnectionState, gather: p.pc.iceGatheringState };
+  }
+}
+
+const countsText = (o) => (o && Object.keys(o).length ? Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ') : tr('нет'));
+const bytesText = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : n >= 1024 ? Math.round(n / 1024) + ' КБ' : n + ' Б');
+
+// Отчёт о звонке: текстом, чтобы его можно было скопировать и прислать.
+function callReportMake(c, reason) {
+  const d = new Date();
+  const lines = [
+    `${tr('Звонок')} ${d.toLocaleDateString()} ${d.toLocaleTimeString()}, ${tr('итог')}: ${reason || '?'}${c.started ? ', ' + tr('разговор') + ' ' + callDuration(c) : ''}`,
+    `${tr('Только через сервер')}: ${CALL_PREFS.relayOnly ? tr('да') : tr('нет')}`,
+  ];
+  if (c.ice) {
+    c.ice.then((cfg) => {
+      const urls = (cfg.iceServers || []).flatMap((x) => [].concat(x.urls || []));
+      lines.splice(2, 0, `${tr('Серверы')}: STUN ${urls.filter((u) => u.startsWith('stun:')).length}, TURN ${urls.some((u) => u.startsWith('turn:')) ? tr('есть') : tr('нет')}`);
+      renderCallReport();
+    }, () => {});
+  }
+  for (const p of c.peers.values()) {
+    const g = p.diag || {};
+    lines.push(`${callName(p.uid)}: ${tr('соединение')} ${g.conn || (p.pc ? p.pc.connectionState : tr('не создано'))}, ICE ${g.ice || '?'}, ${tr('сбор')} ${g.gather || '?'}`);
+    lines.push(`  ${tr('свои кандидаты')}: ${countsText(p.lc)}`);
+    lines.push(`  ${tr('кандидаты собеседника')}: ${countsText(p.rc)}`);
+    lines.push(`  ${tr('пары')}: ${countsText(g.pairs)}${g.sel ? ', ' + tr('выбрана') + ' ' + g.sel : ''}`);
+    if (g.up || g.down) lines.push(`  ${tr('передано')} ${bytesText(g.up)}, ${tr('получено')} ${bytesText(g.down)}`);
+  }
+  CALL_REPORT = { at: Date.now(), reason, lines };
+  // Мост живёт в main, его счётчики не сбрасываются до следующего звонка.
+  studio.calls.bridgeStats().then((r) => {
+    const b = r && r.ok && r.data;
+    if (!b || CALL_REPORT.lines !== lines) return;
+    lines.push(`${tr('Мост к серверу')}: ${tr('подключений')} ${b.conns}, ${tr('открылось')} ${b.wsOpen}, ${tr('ошибок')} ${b.wsErrors}, ${tr('отправлено')} ${bytesText(b.up)}, ${tr('получено')} ${bytesText(b.down)}${b.closes.length ? ', ' + tr('закрыт') + ': ' + b.closes.join('; ') : ''}${b.lastError ? ', ' + tr('ошибка') + ': ' + b.lastError : ''}`);
+    renderCallReport();
+  }, () => {});
+  renderCallReport();
+}
+
 // Подсветка того, кто сейчас говорит. Без перерисовки полоски: только класс на значке.
 function callLevels() {
   const c = CALL;
@@ -681,6 +757,10 @@ function callDuration(c) {
 function callEnded(reason) {
   const c = CALL;
   if (!c) return;
+  // Собеседник сдался раньше нас (его таймер соединения сработал первым): для нас это
+  // тоже "не удалось соединиться", а не обычное завершение.
+  if (reason === 'hangup' && !c.started && c.state === 'connecting') reason = 'failed';
+  if (c.peers.size) callReportMake(c, reason);
   callCleanup();
   // Для одного собеседника пишем его имя, для группы того, кто звал.
   const others = callOthers(c);
@@ -696,7 +776,7 @@ function callEnded(reason) {
         offline: tr('{0} не в сети', who),
         no_answer: c.dir === 'out' ? tr('{0} не отвечает', who) : '',
         lost: tr('Связь пропала, звонок завершён'),
-        failed: tr('Не удалось соединиться. Попробуйте ещё раз.'),
+        failed: tr('Не удалось соединиться. Подробности: Настройки, Приложение, Звонки.'),
         elsewhere: tr('Звонок принят на другом устройстве'),
         removed: tr('Вас убрали из звонка'),
         in_call: tr('Сначала завершите текущий звонок.'),
@@ -794,6 +874,9 @@ function onCallEvent(ev) {
       const from = mine && callFrom(c, ev);
       if (!from || !ev.cand) return;
       const p = peerFor(c, from, false);
+      const typ = /\btyp (\w+)/.exec(String(ev.cand.candidate || ''));
+      p.rc = p.rc || {};
+      if (typ) p.rc[typ[1]] = (p.rc[typ[1]] || 0) + 1;
       peerQueue(p, async (pp) => {
         if (pp.pc && pp.pc.remoteDescription) await pp.pc.addIceCandidate(ev.cand).catch(() => {});
         else pp.iceQ.push(ev.cand);
@@ -1013,7 +1096,10 @@ function renderCallBar() {
         const el = $('call-state');
         if (el) el.textContent = callStateText(CALL);
       }
-      if (++callTicks % 2 === 0) callStats();
+      if (++callTicks % 2 === 0) {
+        callStats();
+        callDiag();
+      }
       callWatch();
     }, 1000);
     callLevelTick = setInterval(callLevels, 250);
@@ -1104,6 +1190,19 @@ function pttAdminState(status) {
 
 studio.calls.onPttStatus((ev) => pttAdminState(ev && ev.status));
 
+function renderCallReport() {
+  const box = $('call-report');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!CALL_REPORT) return;
+  const text = CALL_REPORT.lines.join('\n');
+  box.append(
+    h('div', { class: 'field' }, h('span', { text: tr('Последний звонок') }),
+      h('button', { class: 'btn btn-s', type: 'button', text: tr('Скопировать'), onclick: () => call(studio.app.copy(text)).then(() => toast(tr('Скопировано')), () => {}) })),
+    h('pre', { class: 'call-report', text }),
+  );
+}
+
 function renderCallSettings(s) {
   const box = $('call-settings');
   if (!box) return;
@@ -1138,6 +1237,12 @@ function renderCallSettings(s) {
     const r = await studio.calls.pttAdmin(admin.checked ? 'start' : 'stop');
     pttAdminState(r && r.ok ? r.data : 'failed');
   };
+  const relay = h('input', { type: 'checkbox' });
+  relay.checked = CALL_PREFS.relayOnly;
+  relay.onchange = async () => {
+    CALL_PREFS.relayOnly = relay.checked;
+    await studio.settings.set({ callRelayOnly: relay.checked });
+  };
   const start = h('button', { id: 'ptt-admin-start', class: 'btn btn-s', type: 'button', text: tr('Запустить сейчас') });
   start.onclick = async () => {
     const r = await studio.calls.pttAdmin('start');
@@ -1151,7 +1256,11 @@ function renderCallSettings(s) {
     h('label', { class: 'check' }, admin, ' ', tr('Работать и в играх и программах, запущенных от администратора')),
     h('p', { class: 'muted small' }, h('span', { id: 'ptt-admin-state' }), ' ', start),
     h('p', { class: 'muted small', text: tr('Такие окна Windows закрывает от обычных программ. Для них студия запускает от администратора отдельный маленький процесс без окна, который слушает только эту клавишу. Windows спросит разрешение один раз за запуск студии. Закрыли студию: процесс закрывается вместе с ней.') }),
+    h('label', { class: 'check' }, relay, ' ', tr('Звук только через сервер (проверка связи)')),
+    h('p', { class: 'muted small', text: tr('Обычно звук идёт напрямую, а через сервер только когда напрямую нельзя, например у мобильного интернета. Галочка заставляет звук идти через сервер, даже если вы в одной сети. Так этот путь можно проверить дома. Достаточно поставить у одного из двоих. Действует со следующего звонка.') }),
+    h('div', { id: 'call-report' }),
   );
+  renderCallReport();
   studio.calls.pttAdmin('status').then((r) => pttAdminState(r && r.ok ? r.data : ''), () => pttAdminState(''));
 }
 

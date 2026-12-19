@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('studio', {
     ptt: (code) => call('call:ptt', { code: code || '' }),
     onPtt: on('call:ptt'),
     pttAdmin: (action) => call('call:pttAdmin', { action }),
+    bridgeStats: () => call('call:bridgeStats'),
     onPttStatus: on('call:pttStatus'),
   },
   api: {

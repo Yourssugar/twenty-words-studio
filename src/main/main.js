@@ -146,6 +146,7 @@ const LOOK = {
   callMic: [oneOf('open', 'ptt'), 'open'],
   callPttKey: [(x) => typeof x === 'string' && PTT_SPEC_RE.test(x), 'ControlRight'],
   callPttAdmin: [isBool, false], // клавиша и в программах от администратора (pttadmin.js)
+  callRelayOnly: [isBool, false], // звук только через сервер: проверить мост и coturn
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
   lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
@@ -913,6 +914,7 @@ function registerIpc() {
     return true;
   });
 
+  handle('call:bridgeStats', () => turnBridge.stats);
   // Режим "по кнопке" в звонке: слушать клавишу во всей системе или перестать.
   handle('call:ptt', (a) => {
     pttSpec = typeof a.code === 'string' && PTT_SPEC_RE.test(a.code) ? a.code : '';

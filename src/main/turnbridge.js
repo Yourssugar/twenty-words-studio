@@ -22,12 +22,20 @@ class TurnBridge {
     this.port = 0;
     this.socks = new Set();
     this.starting = null;
+    this.stats = TurnBridge.emptyStats();
+  }
+
+  // Для отчёта "почему не соединилось" (настройки, карточка "Звонки"). Живёт до
+  // следующего звонка: stop() его не сбрасывает.
+  static emptyStats() {
+    return { conns: 0, wsOpen: 0, wsErrors: 0, closes: [], up: 0, down: 0, lastError: '' };
   }
 
   /** Запустить (если ещё не запущен) и вернуть порт. */
   start() {
     if (this.server && this.port) return Promise.resolve(this.port);
     if (this.starting) return this.starting;
+    this.stats = TurnBridge.emptyStats();
     this.starting = new Promise((resolve, reject) => {
       const srv = net.createServer((sock) => this.pipe(sock));
       srv.on('error', (err) => {
@@ -60,10 +68,13 @@ class TurnBridge {
     }
     this.socks.add(sock);
     sock.setNoDelay(true);
+    const st = this.stats;
+    st.conns++;
     let ws;
     try {
       ws = new this.WebSocket(this.wsUrl());
-    } catch {
+    } catch (err) {
+      st.lastError = String((err && err.message) || err).slice(0, 200);
       sock.destroy();
       return;
     }
@@ -80,6 +91,7 @@ class TurnBridge {
       sock.destroy();
     };
     ws.onopen = () => {
+      st.wsOpen++;
       ws.send(JSON.stringify({ t: 'auth', token: this.token() }));
       open = true;
       for (const b of pending) ws.send(b);
@@ -88,10 +100,18 @@ class TurnBridge {
     };
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') return;
+      st.down += e.data.byteLength;
       sock.write(Buffer.from(e.data));
     };
-    ws.onerror = () => {};
-    ws.onclose = () => sock.destroy();
+    ws.onerror = (e) => {
+      st.wsErrors++;
+      const msg = e && (e.message || (e.error && e.error.message));
+      if (msg) st.lastError = String(msg).slice(0, 200);
+    };
+    ws.onclose = (e) => {
+      if (st.closes.length < 10) st.closes.push(`${e.code}${e.reason ? ' ' + String(e.reason).slice(0, 60) : ''}`);
+      sock.destroy();
+    };
     sock.on('data', (b) => {
       if (!open) {
         pendingBytes += b.length;
@@ -99,7 +119,11 @@ class TurnBridge {
         pending.push(b);
         return;
       }
-      if (ws.bufferedAmount > BUFFERED_MAX) return close();
+      if (ws.bufferedAmount > BUFFERED_MAX) {
+        st.lastError = 'buffered';
+        return close();
+      }
+      st.up += b.length;
       ws.send(b);
     });
     sock.on('error', () => {});
