@@ -17,6 +17,13 @@
 //     {t:'unsent', cid, room, code}.
 //   - очередь сохраняется через queueStore ({ load(): [obj], save([obj]) }), если он передан:
 //     неотправленное переживает перезапуск приложения.
+//
+// Короткие соединения (hop.js, setHop): провайдер пропускает через соединение только
+// limit байт. Тогда, получив 60% запаса, клиент открывает новое соединение с
+// {rotate:true}, на его ready тихо переключается (наружу ready не уходит, сервер не шлёт
+// sync), а старое ещё 2 с дослушивает. События, пришедшие по обоим, отбрасываются по
+// тексту. Соединение замолчало (в любом режиме): 'frozen' (полученные байты) и
+// переподключение.
 
 const { EventEmitter } = require('events');
 
@@ -26,6 +33,11 @@ const PING_EVERY = 15000; // ping, чтобы и мы, и сервер виде�
 const DEAD_AFTER = 45000; // столько тишины от сервера: соединение мёртвое
 const OPEN_TIMEOUT = 20000; // от попытки подключения до ready
 const PROBE_TIMEOUT = 8000; // проверка связи после сна или смены сети
+const HOP_PING = 3000; // в режиме коротких соединений замёрзшее видно быстрее
+const HOP_DEAD = 10000;
+const HOP_SHARE = 0.6; // столько запаса тратим, потом открываем новое
+const OLD_LINGER = 2000; // старое соединение после смены ещё слушаем
+const DUP_WINDOW = 5000;
 const RETRY_MAX = 15000;
 const QUEUE_MAX = 100;
 // Ошибки, после которых сообщение стоит отправить ещё раз чуть позже.
@@ -72,6 +84,14 @@ class StudioClient extends EventEmitter {
     this.conn = 0; // номер соединения: сообщения из очереди уходят по разу на каждое
     this.queue = new Map(); // cid -> { obj, conn }
     this.queueStore = queueStore || null;
+    this.hop = 0; // запас соединения в байтах, 0: обычный режим
+    this.rx = 0; // получено по текущему соединению
+    this.rot = null; // новое соединение, которое ещё не прислало ready
+    this.rotAfter = 0; // смена не удалась: следующая попытка не раньше
+    this.rotations = 0;
+    this.seen = new Map(); // текст события -> соединение, пока живы два
+    this.overlapUntil = 0;
+    this.lastHello = null; // {t:'call',op:'hello'}: новому соединению повторяем
     if (this.queueStore && this.token) {
       for (const obj of this.queueStore.load() || []) if (obj && obj.t === 'send' && obj.cid) this.queue.set(obj.cid, { obj, conn: 0 });
     }
@@ -350,10 +370,17 @@ class StudioClient extends EventEmitter {
     this.timer = setTimeout(() => {
       if (this.ws === ws && this.status !== 'online') this.drop();
     }, this.tm.open);
+    this.rx = 0;
     ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: this.token }));
+    this.attach(ws);
+  }
+
+  attach(ws) {
     ws.onmessage = (e) => {
       if (this.ws !== ws) return;
       this.lastSeen = Date.now();
+      this.rx += typeof e.data === 'string' ? Buffer.byteLength(e.data) : e.data.byteLength || 0;
+      if (this.isDup(ws, e.data)) return;
       let ev;
       try {
         ev = JSON.parse(e.data);
@@ -361,12 +388,14 @@ class StudioClient extends EventEmitter {
         return;
       }
       this.onServerEvent(ev);
+      if (this.hop && !this.rot && this.ws === ws && this.status === 'online' && this.rx >= this.hop * HOP_SHARE && Date.now() >= this.rotAfter) this.rotate();
     };
     ws.onerror = () => {};
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
       this.ws = null;
       this.stopBeat();
+      this.cancelRotate();
       if (e.code === 4003) {
         // Чат закрыт до согласия с правилами. Снова подключит приложение после согласия.
         clearTimeout(this.timer);
@@ -383,6 +412,114 @@ class StudioClient extends EventEmitter {
       }
       this.scheduleReconnect();
     };
+  }
+
+  /** Событие уже пришло по другому соединению (пока их два). */
+  isDup(ws, raw) {
+    if (!this.rot && Date.now() >= this.overlapUntil) {
+      if (this.seen.size) this.seen.clear();
+      return false;
+    }
+    if (typeof raw !== 'string') return false;
+    const prev = this.seen.get(raw);
+    if (prev && prev !== ws) {
+      this.seen.delete(raw);
+      return true;
+    }
+    this.seen.set(raw, ws);
+    return false;
+  }
+
+  /** Короткие соединения: limit байт на соединение, 0 выключить. */
+  setHop(limit) {
+    const v = limit > 0 ? Math.floor(limit) : 0;
+    if (v === this.hop) return;
+    this.hop = v;
+    if (!v) this.cancelRotate();
+    if (this.ws && this.status === 'online') this.startBeat();
+  }
+
+  /** Открыть новое соединение, пока старое живо. */
+  rotate() {
+    if (!this.base || !this.token) return;
+    let ws;
+    try {
+      ws = new this.WebSocket(this.base.replace(/^http/, 'ws') + '/api/ws');
+    } catch {
+      this.rotAfter = Date.now() + 3000;
+      return;
+    }
+    const rot = { ws, rx: 0 };
+    this.rot = rot;
+    rot.timer = setTimeout(() => this.cancelRotate(rot), this.tm.open);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: this.token, rotate: true }));
+    ws.onmessage = (e) => {
+      if (this.rot !== rot) return;
+      rot.rx += typeof e.data === 'string' ? Buffer.byteLength(e.data) : e.data.byteLength || 0;
+      let ev;
+      try {
+        ev = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (ev.t === 'ready') this.swap(rot);
+    };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (this.rot === rot) this.cancelRotate(rot);
+    };
+  }
+
+  cancelRotate(rot = this.rot) {
+    if (!rot || this.rot !== rot) return;
+    this.rot = null;
+    clearTimeout(rot.timer);
+    rot.ws.onopen = rot.ws.onmessage = rot.ws.onclose = null;
+    try {
+      rot.ws.close();
+    } catch {
+      /* уже закрыт */
+    }
+    this.rotAfter = Date.now() + 3000;
+  }
+
+  swap(rot) {
+    clearTimeout(rot.timer);
+    this.rot = null;
+    const old = this.ws;
+    this.ws = rot.ws;
+    this.rx = rot.rx;
+    this.lastSeen = Date.now();
+    this.rotations++;
+    this.overlapUntil = Date.now() + DUP_WINDOW;
+    this.attach(rot.ws);
+    if (this.lastHello) this.raw(this.lastHello);
+    this.startBeat();
+    // Сервер мог отправить что-то по старому до того, как узнал про новое.
+    if (old) {
+      old.onclose = null;
+      old.onmessage = (e) => {
+        if (this.isDup(old, e.data)) return;
+        let ev;
+        try {
+          ev = JSON.parse(e.data);
+        } catch {
+          return;
+        }
+        if (ev.t !== 'pong' && ev.t !== 'ready') this.onServerEvent(ev);
+      };
+      setTimeout(() => {
+        old.onmessage = null;
+        try {
+          old.close(1000);
+        } catch {
+          /* уже закрыт */
+        }
+      }, OLD_LINGER);
+    }
+    // Неподтверждённое из очереди уходит ещё раз: сервер отбросит повторы по cid.
+    this.conn++;
+    this.flush();
   }
 
   onServerEvent(ev) {
@@ -426,19 +563,26 @@ class StudioClient extends EventEmitter {
   startBeat() {
     this.stopBeat();
     let lastPing = Date.now();
-    this.beat = setInterval(() => {
-      const ws = this.ws;
-      if (!ws || this.status !== 'online') return;
-      const now = Date.now();
-      if (now - this.lastSeen > this.tm.dead) {
-        this.drop();
-        return;
-      }
-      if (now - lastPing >= this.tm.ping) {
-        lastPing = now;
-        this.raw({ t: 'ping' });
-      }
-    }, this.tm.beat);
+    const hop = !!this.hop;
+    const dead = hop ? Math.min(this.tm.dead, HOP_DEAD) : this.tm.dead;
+    const ping = hop ? Math.min(this.tm.ping, HOP_PING) : this.tm.ping;
+    this.beat = setInterval(
+      () => {
+        const ws = this.ws;
+        if (!ws || this.status !== 'online') return;
+        const now = Date.now();
+        if (now - this.lastSeen > dead) {
+          this.emit('frozen', this.rx);
+          this.drop();
+          return;
+        }
+        if (now - lastPing >= ping) {
+          lastPing = now;
+          this.raw({ t: 'ping' });
+        }
+      },
+      hop ? Math.min(this.tm.beat, 1000) : this.tm.beat,
+    );
   }
 
   stopBeat() {
@@ -451,6 +595,7 @@ class StudioClient extends EventEmitter {
     const ws = this.ws;
     this.ws = null;
     this.stopBeat();
+    this.cancelRotate();
     if (ws) {
       ws.onopen = ws.onmessage = ws.onclose = null;
       try {
@@ -486,6 +631,7 @@ class StudioClient extends EventEmitter {
   scheduleReconnect() {
     this.ws = null;
     this.stopBeat();
+    this.cancelRotate();
     clearTimeout(this.timer);
     if (!this.wanted || !this.token) {
       this.setStatus('offline');
@@ -500,6 +646,7 @@ class StudioClient extends EventEmitter {
     this.wanted = false;
     clearTimeout(this.timer);
     this.stopBeat();
+    this.cancelRotate();
     const ws = this.ws;
     this.ws = null;
     if (ws) {
@@ -550,7 +697,9 @@ class StudioClient extends EventEmitter {
 
   /** Сигналы звонка: только сразу, без очереди (через минуту они уже никому не нужны). */
   sendCall(obj) {
-    if (!obj || obj.t !== 'call' || this.status !== 'online') return false;
+    if (!obj || obj.t !== 'call') return false;
+    if (obj.op === 'hello') this.lastHello = obj;
+    if (this.status !== 'online') return false;
     return this.raw(obj);
   }
 

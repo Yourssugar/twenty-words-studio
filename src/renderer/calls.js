@@ -35,7 +35,10 @@ const CALL_MAX = 6;
 let CALLS_ON = false; // сервер умеет звонки (поле calls в ready)
 let CALLS_GROUP = false; // и групповые (calls: 2)
 let CALL = null;
-const CALL_PREFS = { mic: 'open', key: 'ControlRight', admin: false, relayOnly: false };
+const CALL_PREFS = { mic: 'open', key: 'ControlRight', admin: false, relayOnly: false, hop: 'auto' };
+// Короткие соединения (main/hop.js): limit > 0, значит провайдер режет поток и звук
+// идёт по цепочке соединений. Тогда просим Opus потише (opusLite).
+let HOP = { mode: 'auto', limit: 0, checked: 0, bytes: 0, throttled: false };
 let CALL_REPORT = null; // { at, text }: как прошёл последний звонок, для настроек
 let pttDown = false;
 let pttGlobal = false; // main слушает клавишу во всей системе
@@ -50,8 +53,30 @@ studio.settings.get().then((r) => {
     CALL_PREFS.key = r.data.callPttKey || 'ControlRight';
     CALL_PREFS.admin = !!r.data.callPttAdmin;
     CALL_PREFS.relayOnly = !!r.data.callRelayOnly;
+    CALL_PREFS.hop = r.data.callHop || 'auto';
   }
 }, () => {});
+studio.calls.hopInfo().then((r) => {
+  if (r && r.ok && r.data) HOP = r.data;
+}, () => {});
+studio.calls.onHop((info) => {
+  HOP = info;
+  hopStateText();
+});
+
+// Меньше байт на звук: 16 кбит/с и тишина почти не передаётся (DTX). Правим и то, что
+// отправляем собеседнику (как слать нам), и его описание у себя (как слать ему).
+function opusLite(sdp) {
+  if (!(HOP.limit > 0) || typeof sdp !== 'string') return sdp;
+  const m = /a=rtpmap:(\d+) opus\/48000/i.exec(sdp);
+  if (!m) return sdp;
+  const re = new RegExp('(a=fmtp:' + m[1] + ' )([^\r\n]*)');
+  return sdp.replace(re, (all, head, params) => {
+    const kv = params.split(';').filter((x) => x && !/^(maxaveragebitrate|usedtx)=/.test(x.trim()));
+    kv.push('maxaveragebitrate=16000', 'usedtx=1');
+    return head + kv.join(';');
+  });
+}
 
 function newCallId() {
   const b = new Uint8Array(10);
@@ -375,20 +400,20 @@ async function peerOffer(p, restart) {
   if (pc.signalingState !== 'stable') return;
   const offer = await pc.createOffer(restart ? { iceRestart: true } : undefined);
   await pc.setLocalDescription(offer);
-  callSig('sdp', { to: p.uid, sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+  callSig('sdp', { to: p.uid, sdp: { type: pc.localDescription.type, sdp: opusLite(pc.localDescription.sdp) } });
 }
 
 async function peerOnSdp(p, sdp) {
   const pc = await peerPC(p);
   if (sdp.type === 'offer') {
     if (p.offerer) return; // в этой паре offer шлём мы
-    await pc.setRemoteDescription(sdp);
+    await pc.setRemoteDescription({ type: sdp.type, sdp: opusLite(sdp.sdp) });
     await peerFlushIce(p);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    callSig('sdp', { to: p.uid, sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+    callSig('sdp', { to: p.uid, sdp: { type: pc.localDescription.type, sdp: opusLite(pc.localDescription.sdp) } });
   } else if (sdp.type === 'answer' && pc.signalingState === 'have-local-offer') {
-    await pc.setRemoteDescription(sdp);
+    await pc.setRemoteDescription({ type: sdp.type, sdp: opusLite(sdp.sdp) });
     await peerFlushIce(p);
   }
 }
@@ -592,7 +617,9 @@ function callReportMake(c, reason) {
   studio.calls.bridgeStats().then((r) => {
     const b = r && r.ok && r.data;
     if (!b || CALL_REPORT.lines !== lines) return;
-    lines.push(`${tr('Мост к серверу')}: ${tr('подключений')} ${b.conns}, ${tr('открылось')} ${b.wsOpen}, ${tr('ошибок')} ${b.wsErrors}, ${tr('отправлено')} ${bytesText(b.up)}, ${tr('получено')} ${bytesText(b.down)}${b.closes.length ? ', ' + tr('закрыт') + ': ' + b.closes.join('; ') : ''}${b.lastError ? ', ' + tr('ошибка') + ': ' + b.lastError : ''}`);
+    lines.push(`${tr('Мост к серверу')}: ${tr('подключений')} ${b.conns}, ${tr('открылось')} ${b.wsOpen}, ${tr('ошибок')} ${b.wsErrors}, ${tr('отправлено')} ${bytesText(b.up)}, ${tr('получено')} ${bytesText(b.down)}${b.closes.length ? ', ' + tr('закрыт') + ': ' + b.closes.slice(0, 4).join('; ') : ''}${b.lastError ? ', ' + tr('ошибка') + ': ' + b.lastError : ''}`);
+    if (b.hop) lines.push(`${tr('Короткие соединения')}: ${tr('запас')} ${bytesText(b.hop)}, ${tr('смен')} ${b.hops}, ${tr('замёрзло')} ${b.frozen}, ${tr('отправлено повторно')} ${bytesText(b.resent)}`);
+    if (b.hopInfo) lines.push(`${tr('Проверка замедления')}: ${hopText(b.hopInfo)}${b.chatHops ? ', ' + tr('смен соединения чата') + ' ' + b.chatHops : ''}`);
     renderCallReport();
   }, () => {});
   renderCallReport();
@@ -1203,12 +1230,28 @@ function renderCallReport() {
   );
 }
 
+function hopText(i) {
+  let t;
+  if (!i.checked) t = i.error ? tr('не удалось проверить') : tr('ещё не проверялось');
+  else if (i.throttled) t = tr('поток замирает после') + ' ' + bytesText(i.bytes);
+  else t = tr('замедления нет');
+  if (i.limit > 0) t += ', ' + tr('режим включён') + ' (' + tr('смена соединения каждые') + ' ' + bytesText(Math.round(i.limit * 0.5)) + ')';
+  else if (i.mode === 'off') t += ', ' + tr('режим выключен');
+  return t;
+}
+
+function hopStateText() {
+  const st = $('hop-state');
+  if (st) st.textContent = tr('Сейчас') + ': ' + hopText(HOP);
+}
+
 function renderCallSettings(s) {
   const box = $('call-settings');
   if (!box) return;
   CALL_PREFS.mic = s.callMic || 'open';
   CALL_PREFS.key = s.callPttKey || 'ControlRight';
   CALL_PREFS.admin = !!s.callPttAdmin;
+  CALL_PREFS.hop = s.callHop || 'auto';
   box.innerHTML = '';
   const keyBtn = h('button', { class: 'btn btn-s', type: 'button', text: keyName(CALL_PREFS.key) });
   keyBtn.onclick = () => {
@@ -1243,6 +1286,16 @@ function renderCallSettings(s) {
     CALL_PREFS.relayOnly = relay.checked;
     await studio.settings.set({ callRelayOnly: relay.checked });
   };
+  const hopBtn = h('button', { class: 'btn btn-s', type: 'button', text: tr('Проверить') });
+  hopBtn.onclick = async () => {
+    hopBtn.disabled = true;
+    const st = $('hop-state');
+    if (st) st.textContent = tr('Проверяю...');
+    const r = await studio.calls.hopCheck();
+    hopBtn.disabled = false;
+    if (r && r.ok && r.data) HOP = r.data;
+    hopStateText();
+  };
   const start = h('button', { id: 'ptt-admin-start', class: 'btn btn-s', type: 'button', text: tr('Запустить сейчас') });
   start.onclick = async () => {
     const r = await studio.calls.pttAdmin('start');
@@ -1256,11 +1309,19 @@ function renderCallSettings(s) {
     h('label', { class: 'check' }, admin, ' ', tr('Работать и в играх и программах, запущенных от администратора')),
     h('p', { class: 'muted small' }, h('span', { id: 'ptt-admin-state' }), ' ', start),
     h('p', { class: 'muted small', text: tr('Такие окна Windows закрывает от обычных программ. Для них студия запускает от администратора отдельный маленький процесс без окна, который слушает только эту клавишу. Windows спросит разрешение один раз за запуск студии. Закрыли студию: процесс закрывается вместе с ней.') }),
+    h('div', { class: 'field' }, h('span', { text: tr('Обход замедления') }),
+      segOf([['auto', tr('Авто')], ['on', tr('Всегда')], ['off', tr('Выключен')]], CALL_PREFS.hop, async (v) => {
+        CALL_PREFS.hop = v;
+        await studio.settings.set({ callHop: v });
+      })),
+    h('p', { class: 'muted small' }, h('span', { id: 'hop-state' }), ' ', hopBtn),
+    h('p', { class: 'muted small', text: tr('Некоторые провайдеры в России, чаще мобильные, пропускают через одно соединение с сервером только около 16 КБ, потом оно замирает. Чат это почти не замечает, а звонок обрывается. В этом режиме студия меняет соединение раньше, чем его заморозят, и докачивает то, что не дошло, а звук сжимается сильнее. "Авто": студия сама проверяет при входе и перед звонком, включать ли.') }),
     h('label', { class: 'check' }, relay, ' ', tr('Звук только через сервер (проверка связи)')),
     h('p', { class: 'muted small', text: tr('Обычно звук идёт напрямую, а через сервер только когда напрямую нельзя, например у мобильного интернета. Галочка заставляет звук идти через сервер, даже если вы в одной сети. Так этот путь можно проверить дома. Достаточно поставить у одного из двоих. Действует со следующего звонка.') }),
     h('div', { id: 'call-report' }),
   );
   renderCallReport();
+  hopStateText();
   studio.calls.pttAdmin('status').then((r) => pttAdminState(r && r.ok ? r.data : ''), () => pttAdminState(''));
 }
 

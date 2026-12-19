@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { StudioClient, normalizeServerUrl } = require('./client');
 const { TurnBridge } = require('./turnbridge');
+const { HopState } = require('./hop');
 const { PttKey, SPEC_RE: PTT_SPEC_RE } = require('./pttkey');
 const { AdminKey, runPttHelper } = require('./pttadmin');
 const { ChatStore } = require('./chatstore');
@@ -147,6 +148,8 @@ const LOOK = {
   callPttKey: [(x) => typeof x === 'string' && PTT_SPEC_RE.test(x), 'ControlRight'],
   callPttAdmin: [isBool, false], // клавиша и в программах от администратора (pttadmin.js)
   callRelayOnly: [isBool, false], // звук только через сервер: проверить мост и coturn
+  // Короткие соединения (обход замедления Cloudflare в России, hop.js): auto по проверке.
+  callHop: [oneOf('auto', 'on', 'off'), 'auto'],
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
   lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
@@ -421,9 +424,25 @@ function setupClient() {
     serverUrl: getSettings().serverUrl,
     device: `Studio ${app.getVersion()} / ${os.hostname()}`,
   });
+  hopState = new HopState({
+    mode: getSettings().callHop,
+    onChange: (info) => {
+      client.setHop(info.limit);
+      send('call:hop', info);
+    },
+  });
   client.on('status', (s) => {
     send('chat:status', s);
-    if (s === 'online') pumpVoice();
+    if (s === 'online') {
+      pumpVoice();
+      hopState.check(client.base, client.token);
+    }
+  });
+  // Чат замёрз раньше, чем его сменили: дальше меняем раньше. Без режима это повод
+  // проверить, не режет ли провайдер поток.
+  client.on('frozen', (rx) => {
+    hopState.frozen(rx);
+    if (!hopState.budget) hopState.check(client.base, client.token, 60 * 1000);
   });
   // После сна или блокировки сеть почти всегда уже другая: проверяем связь сразу.
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => client.nudge());
@@ -451,12 +470,15 @@ function setupClient() {
     WebSocketImpl: WebSocket,
     wsUrl: () => client.base.replace(/^http/, 'ws') + '/api/calls/turn',
     token: () => client.token,
+    hop: () => hopState.budget,
+    onFrozen: (rx) => hopState.frozen(rx),
   });
 }
 
 // ---------- звонки ----------
 
 let turnBridge = null;
+let hopState = null;
 let callBlocker = -1; // powerSaveBlocker: пока идёт звонок, система не усыпляет приложение
 let callNote = null; // уведомление о входящем, убираем, когда звонок кончился
 // Клавиша "говорить" работает и в других окнах (pttkey.js), а по настройке и в
@@ -884,6 +906,8 @@ function registerIpc() {
     return client.sendCall(obj);
   });
   handle('call:ice', async () => {
+    // Проверка замедления ещё идёт: мосту нужно знать, каким ему быть.
+    if (hopState.probing) await hopState.probing;
     const r = await client.request('GET', '/api/calls/ice', undefined, { timeout: 10000 });
     const servers = [];
     if (Array.isArray(r.stun) && r.stun.length) servers.push({ urls: r.stun.filter((u) => typeof u === 'string' && u.startsWith('stun:')).slice(0, 4) });
@@ -899,6 +923,7 @@ function registerIpc() {
     if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!a.on);
     if (a.on) {
       if (callBlocker < 0) callBlocker = powerSaveBlocker.start('prevent-app-suspension');
+      hopState.check(client.base, client.token, 5 * 60 * 1000);
     } else {
       if (callBlocker >= 0) powerSaveBlocker.stop(callBlocker);
       callBlocker = -1;
@@ -914,7 +939,9 @@ function registerIpc() {
     return true;
   });
 
-  handle('call:bridgeStats', () => turnBridge.stats);
+  handle('call:bridgeStats', () => ({ ...turnBridge.stats, chatHops: client.rotations, hopInfo: hopState.info() }));
+  handle('call:hopInfo', () => hopState.info());
+  handle('call:hopCheck', () => hopState.check(client.base, client.token, 0));
   // Режим "по кнопке" в звонке: слушать клавишу во всей системе или перестать.
   handle('call:ptt', (a) => {
     pttSpec = typeof a.code === 'string' && PTT_SPEC_RE.test(a.code) ? a.code : '';
@@ -1580,6 +1607,7 @@ function registerIpc() {
     if ((patch.theme || patch.appTheme) && browser) browser.themeChanged();
     if (patch.gpuHigh !== undefined && process.platform === 'win32') setWindowsGpuPreference(after.gpuHigh);
     if (patch.helperGlobal !== undefined) helperShortcut();
+    if (patch.callHop !== undefined) hopState.setMode(after.callHop);
     // Видеокарта и ускорение меняются только при запуске.
     after.restartNeeded = STARTUP.gpuHigh !== after.gpuHigh || STARTUP.gpuAccel !== after.gpuAccel;
     return after;

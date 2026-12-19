@@ -43,6 +43,9 @@ contextBridge.exposeInMainWorld('studio', {
     onPtt: on('call:ptt'),
     pttAdmin: (action) => call('call:pttAdmin', { action }),
     bridgeStats: () => call('call:bridgeStats'),
+    hopInfo: () => call('call:hopInfo'),
+    hopCheck: () => call('call:hopCheck'),
+    onHop: on('call:hop'),
     onPttStatus: on('call:pttStatus'),
   },
   api: {
