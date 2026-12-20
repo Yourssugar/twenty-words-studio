@@ -5,6 +5,12 @@
 // студии, ни к Node, ни к сессиям кузницы и запуска проектов. Входы в аккаунты
 // (TikTok, YouTube и другие) сохраняются между запусками, как в обычном браузере.
 // Закладки, открытые вкладки и значки сайтов лежат в userData/browser.json.
+//
+// Tor-браузер: второй экземпляр этого же класса с torOnly, своё окно и свои закладки
+// (userData/browser-tor.json). Все его вкладки идут через Tor (tor.js): сессия tw-tor только
+// в памяти, без входов и истории, запросы и DNS через SOCKS tor. Пока Tor не подключился,
+// вкладка ждёт на своём экране и ничего не грузит. Вкладки между запусками не сохраняются.
+// Обычный браузер про Tor знает только одно: как отдать страницу Tor-браузеру (openOther).
 
 const { tr } = require('./i18n');
 const { app, BrowserWindow, WebContentsView, Menu, clipboard, ipcMain, session, shell } = require('electron');
@@ -13,8 +19,11 @@ const fs = require('fs');
 const path = require('path');
 
 const PARTITION = 'persist:tw-web';
+const TOR_PARTITION = 'tw-tor'; // без persist: после закрытия студии ничего не остаётся
 const BAR_H = 78; // полоса вкладок 36 + панель адреса 42, как в browser.css
 const SEARCH = 'https://www.google.com/search?q=';
+// Google почти всегда отвечает выходам Tor капчей, поэтому во вкладках Tor поиск в DuckDuckGo.
+const TOR_SEARCH = 'https://duckduckgo.com/?q=';
 const MAX_TABS = 30;
 const MAX_MARKS = 60;
 const MAX_ICONS = 200;
@@ -49,17 +58,22 @@ const hostOf = (u) => {
 const clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 
 // Строка из адресной строки: адрес или поиск в Google.
-function toUrl(text) {
+function toUrl(text, tor) {
   const t = clip(text, 2000).trim();
   if (!t) return null;
   if (/^https?:\/\//i.test(t)) return isWeb(t) ? t : null;
   if (/^(localhost|[\w-]+(\.[\w-]+)+)(:\d{1,5})?([/?#]\S*)?$/i.test(t) && !/\s/.test(t)) return 'https://' + t;
-  return SEARCH + encodeURIComponent(t);
+  return (tor ? TOR_SEARCH : SEARCH) + encodeURIComponent(t);
 }
 
 class Browser {
-  constructor({ icon, onAudio, themeOf, studio }) {
+  constructor({ icon, onAudio, themeOf, studio, tor, torOnly, openSettings, openOther }) {
     this.icon = icon;
+    this.tor = tor || null;
+    this.torOnly = !!(torOnly && tor);
+    this.openSettings = openSettings || (() => {});
+    // Открыть адрес (или пустую вкладку) в другом браузере: обычный <-> Tor.
+    this.openOther = openOther || (() => {});
     // Большие плитки студии на стартовой странице (data/config.json, browser.studio): только https.
     this.studio = (Array.isArray(studio) ? studio : [])
       .filter((x) => x && typeof x.url === 'string' && /^https:\/\//i.test(x.url) && isWeb(x.url))
@@ -67,7 +81,7 @@ class Browser {
       .map((x) => ({ name: clip(x.name, 40) || hostOf(x.url), sub: clip(x.sub, 60), url: clip(x.url, 2000) }));
     this.onAudio = onAudio || (() => {});
     this.themeOf = themeOf || (() => ({ theme: 'auto', extra: [] }));
-    this.file = path.join(app.getPath('userData'), 'browser.json');
+    this.file = path.join(app.getPath('userData'), this.torOnly ? 'browser-tor.json' : 'browser.json');
     this.data = this.load();
     this.win = null;
     this.tabs = [];
@@ -75,11 +89,14 @@ class Browser {
     this.closed = []; // адреса закрытых вкладок для Ctrl+Shift+T
     this.seq = 0;
     this.ses = null;
+    this.torSes = null;
     this.audible = false;
     this.htmlFull = false;
     this.stateTimer = null;
     this.saveTimer = null;
-    this.registerIpc();
+    INSTANCES.add(this);
+    registerIpc();
+    if (this.torOnly) this.wireTor();
   }
 
   // ---------- данные ----------
@@ -114,8 +131,10 @@ class Browser {
   save() {
     clearTimeout(this.saveTimer);
     if (this.win) {
-      this.data.tabs = this.tabs.map((t) => (t.start ? '' : t.url)).filter((u) => u === '' || isWeb(u));
-      this.data.active = Math.max(0, this.tabs.indexOf(this.active));
+      // Вкладки Tor не сохраняем: после перезапуска от них ничего не остаётся.
+      const keep = this.tabs.filter((t) => !t.tor);
+      this.data.tabs = keep.map((t) => (t.start ? '' : t.url)).map((u) => (u === '' || isWeb(u) ? u : ''));
+      this.data.active = Math.max(0, keep.indexOf(this.active));
     }
     try {
       const tmp = this.file + '.tmp';
@@ -130,7 +149,27 @@ class Browser {
 
   setupSession() {
     if (this.ses) return this.ses;
-    const ses = session.fromPartition(PARTITION);
+    this.ses = this.prepareSession(session.fromPartition(PARTITION));
+    return this.ses;
+  }
+
+  torSession() {
+    if (this.torSes) return this.torSes;
+    const ses = this.prepareSession(session.fromPartition(TOR_PARTITION));
+    this.torSes = ses;
+    this.torProxy();
+    return ses;
+  }
+
+  // Прокси сессии Tor. Пока tor не готов, ведёт на закрытый порт: ни один запрос не уйдёт мимо Tor.
+  // <-loopback>: и адреса этого компьютера только через прокси, сайт не достучится до 127.0.0.1.
+  torProxy() {
+    if (!this.torSes) return Promise.resolve();
+    const p = this.tor && this.tor.ready ? this.tor.ports.socks : 9;
+    return this.torSes.setProxy({ proxyRules: `socks5://127.0.0.1:${p}`, proxyBypassRules: '<-loopback>' }).then(() => this.torSes.closeAllConnections());
+  }
+
+  prepareSession(ses) {
     // Без меток Electron и приложения: иначе часть сайтов (вход Google) считает браузер небезопасным.
     const ua = app.userAgentFallback
       .replace(/\(KHTML, like Gecko\).*?Chrome\//, '(KHTML, like Gecko) Chrome/')
@@ -150,20 +189,25 @@ class Browser {
         else if (state === 'interrupted') this.toast(tr('Загрузка прервалась: ') + item.getFilename());
       });
     });
-    this.ses = ses;
     return ses;
   }
 
   // ---------- окно ----------
 
-  open(url) {
-    if (!this.win) this.createWindow();
+  // blank: открыть пустую вкладку, даже если окно уже было (кнопка "в другом браузере").
+  open(url, { blank = false } = {}) {
+    const fresh = !this.win;
+    if (fresh) this.createWindow();
     else {
       if (this.win.isMinimized()) this.win.restore();
       this.win.show();
       this.win.focus();
     }
-    if (url && isWeb(url)) this.newTab(url);
+    const go = url && isWeb(url) ? url : null;
+    // Окно только что открылось с одной пустой вкладкой: адрес открывается в ней.
+    const only = fresh && this.tabs.length === 1 && this.tabs[0].start && !this.tabs[0].view ? this.tabs[0] : null;
+    if (go && only) this.navigate(only, go);
+    else if (go || (blank && !fresh)) this.newTab(go);
   }
 
   createWindow() {
@@ -176,7 +220,7 @@ class Browser {
       y: st.y,
       minWidth: 640,
       minHeight: 420,
-      title: tr('Браузер'),
+      title: this.torOnly ? tr('Tor-браузер') : tr('Браузер'),
       icon: this.icon,
       backgroundColor: '#0f1012',
       autoHideMenuBar: true,
@@ -219,6 +263,7 @@ class Browser {
       this.active = null;
       this.win = null;
       this.setAudible(false);
+      this.torWanted();
     });
     win.loadFile(path.join(__dirname, '..', 'renderer', 'browser.html'));
     // Вкладки прошлого раза.
@@ -236,7 +281,7 @@ class Browser {
     const [w, h] = this.win.getContentSize();
     const bar = this.htmlFull ? 0 : BAR_H;
     for (const t of this.tabs) {
-      const show = t === this.active && t.view && !t.start && !t.error;
+      const show = t === this.active && t.view && !t.start && !t.error && !t.waitTor;
       if (show) {
         if (!t.attached) {
           this.win.contentView.addChildView(t.view);
@@ -259,7 +304,8 @@ class Browser {
       this.toast(tr('Открыто слишком много вкладок, закройте лишние.'));
       return null;
     }
-    const t = { id: ++this.seq, view: null, attached: false, url: '', title: tr('Новая вкладка'), host: '', loading: false, start: true, audible: false, error: null, lazyUrl: null };
+    // В Tor-браузере все вкладки через Tor, в обычном ни одной.
+    const t = { id: ++this.seq, view: null, attached: false, url: '', title: tr('Новая вкладка'), host: '', loading: false, start: true, audible: false, error: null, lazyUrl: null, tor: this.torOnly, waitTor: false };
     const i = next && this.active ? this.tabs.indexOf(this.active) + 1 : this.tabs.length;
     this.tabs.splice(i, 0, t);
     if (url) {
@@ -274,6 +320,7 @@ class Browser {
     }
     if (activate) this.activate(t);
     else this.state();
+    if (t.tor) this.torWanted();
     this.saveSoon();
     return t;
   }
@@ -297,10 +344,11 @@ class Browser {
     if (!t) return;
     const i = this.tabs.indexOf(t);
     if (i < 0) return;
-    if (!t.start && t.url) this.closed.push(t.url);
+    if (!t.start && t.url && !t.tor) this.closed.push(t.url); // адреса из Tor не запоминаем
     if (this.closed.length > 20) this.closed.shift();
     this.destroyView(t);
     this.tabs.splice(i, 1);
+    if (t.tor) this.torWanted();
     if (!this.tabs.length) {
       this.close();
       return;
@@ -326,11 +374,21 @@ class Browser {
 
   navigate(t, url) {
     if (!isWeb(url)) return;
-    this.ensureView(t);
     t.start = false;
     t.error = null;
     t.url = url;
     t.host = hostOf(url);
+    // Вкладка Tor ждёт подключения на своём экране, адрес загрузится сам, когда Tor будет готов.
+    if (t.tor && !(this.tor && this.tor.ready)) {
+      t.waitTor = true;
+      t.title = t.host;
+      this.torWanted();
+      this.layout();
+      this.state();
+      return;
+    }
+    t.waitTor = false;
+    this.ensureView(t);
     t.view.webContents.loadURL(url).catch(() => {});
     this.layout();
     this.state();
@@ -338,9 +396,10 @@ class Browser {
 
   ensureView(t) {
     if (t.view) return t.view;
+    if (t.tor) this.torSession();
     const view = new WebContentsView({
       webPreferences: {
-        partition: PARTITION,
+        partition: t.tor ? TOR_PARTITION : PARTITION,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -351,6 +410,8 @@ class Browser {
       },
     });
     view.setBackgroundColor('#ffffff');
+    // WebRTC в обход прокси выдал бы сайту настоящий адрес.
+    if (t.tor) view.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     t.view = view;
     this.wire(t, view.webContents);
     return view;
@@ -383,17 +444,24 @@ class Browser {
     wc.on('did-navigate-in-page', (e, url, isMain) => {
       if (isMain) nav(e, url);
     });
+    // После did-fail-load Chromium грузит свою страницу ошибки и шлёт did-finish-load уже про неё.
+    // Ошибку снимаем только по успешной загрузке нового перехода, иначе наша страница ошибки не видна.
+    wc.on('did-start-navigation', (e) => {
+      if (e.isMainFrame && !e.isSameDocument) t.failed = false;
+    });
     wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
       if (!isMain || code === -3) return; // -3: переход отменён, это не ошибка
+      t.failed = true;
       t.error = { code, desc: clip(desc, 120), url: clip(url, 2000) };
       t.loading = false;
       this.layout();
       upd();
     });
     wc.on('did-finish-load', () => {
-      if (t.error) {
+      if (t.error && !t.failed) {
         t.error = null;
         this.layout();
+        upd();
       }
     });
     wc.on('render-process-gone', () => {
@@ -402,7 +470,7 @@ class Browser {
       this.layout();
       upd();
     });
-    wc.on('page-favicon-updated', (_e, favs) => this.fetchIcon(t.host, favs && favs[0]));
+    wc.on('page-favicon-updated', (_e, favs) => this.fetchIcon(t.host, favs && favs[0], t.tor ? this.torSes : this.ses));
     const audio = () => setTimeout(() => {
       if (wc.isDestroyed()) return;
       t.audible = wc.isCurrentlyAudible();
@@ -438,11 +506,11 @@ class Browser {
       if (!isWeb(url)) {
         if (url !== 'about:blank') this.external(url);
         // about:blank с размерами окна: окно входа (Google, Apple), ему нужен opener.
-        if (url === 'about:blank' && disposition === 'new-window') return this.popupOptions();
+        if (url === 'about:blank' && disposition === 'new-window') return this.popupOptions(t);
         return { action: 'deny' };
       }
       // Окно с размерами (вход через Google и подобные) остаётся окном: страница ждёт от него ответа.
-      if (disposition === 'new-window') return this.popupOptions();
+      if (disposition === 'new-window') return this.popupOptions(t);
       this.newTab(url, { activate: disposition !== 'background-tab', next: true });
       return { action: 'deny' };
     });
@@ -454,7 +522,9 @@ class Browser {
     });
   }
 
-  popupOptions() {
+  popupOptions(t) {
+    const tor = !!(t && t.tor);
+    if (tor) this.torSession();
     return {
       action: 'allow',
       overrideBrowserWindowOptions: {
@@ -463,7 +533,7 @@ class Browser {
         icon: this.icon,
         autoHideMenuBar: true,
         backgroundColor: '#ffffff',
-        webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
+        webPreferences: { partition: tor ? TOR_PARTITION : PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
       },
     };
   }
@@ -488,14 +558,14 @@ class Browser {
 
   // ---------- значки сайтов ----------
 
-  async fetchIcon(host, url) {
-    if (!host || !url || this.data.icons[host] || !/^(https?|data):/i.test(url)) return;
+  async fetchIcon(host, url, ses) {
+    if (!host || !url || this.data.icons[host] || !/^(https?|data):/i.test(url) || !ses) return;
     try {
       let data = url;
       if (!url.startsWith('data:')) {
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), 6000);
-        const r = await this.ses.fetch(url, { signal: ctl.signal });
+        const r = await ses.fetch(url, { signal: ctl.signal });
         clearTimeout(timer);
         const type = (r.headers.get('content-type') || '').split(';')[0].trim();
         if (!r.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|svg\+xml|jpeg|webp|gif)$/.test(type)) return;
@@ -583,6 +653,8 @@ class Browser {
         audible: t.audible,
         muted: !!(t.view && !t.view.webContents.isDestroyed() && t.view.webContents.isAudioMuted()),
         error: t.error,
+        tor: t.tor,
+        waitTor: t.waitTor,
       })),
       canBack: !!(wc && !a.start && wc.navigationHistory.canGoBack()),
       canFwd: !!(wc && wc.navigationHistory.canGoForward()),
@@ -592,6 +664,8 @@ class Browser {
       marks: this.data.marks.map((m) => ({ ...m, host: hostOf(m.url), icon: icons[hostOf(m.url)] || null })),
       studio: this.studio.map((x, i) => ({ id: i, name: x.name, sub: x.sub, host: hostOf(x.url), icon: icons[hostOf(x.url)] || null })),
       missingDefaults: DEFAULT_MARKS.some((d) => !this.data.marks.some((m) => m.id === d.id || m.url === d.url)),
+      tor: this.tor ? this.tor.info() : null,
+      torOnly: this.torOnly,
     };
   }
 
@@ -613,7 +687,7 @@ class Browser {
     const wc = t && t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
     switch (a.cmd) {
       case 'new':
-        this.newTab(toUrl(a.text) || null);
+        this.newTab(toUrl(a.text, this.torOnly) || null);
         break;
       case 'close':
         this.closeTab(byId(a.id) || t);
@@ -622,7 +696,7 @@ class Browser {
         this.activate(byId(a.id));
         break;
       case 'go': {
-        const url = toUrl(a.text);
+        const url = toUrl(a.text, !!(t && t.tor));
         if (!url) break;
         if (a.newTab || !t) this.newTab(url);
         else this.navigate(t, url);
@@ -639,7 +713,9 @@ class Browser {
         if (wc && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
         break;
       case 'reload':
-        if (t && t.error && wc) {
+        // Tor упал или выключен: вкладка снова ждёт его, а torWanted поднимет tor заново.
+        if (t && t.url && (t.waitTor || (t.tor && !(this.tor && this.tor.ready)))) this.navigate(t, t.url);
+        else if (t && t.error && wc) {
           t.error = null;
           this.layout();
           if (wc.getURL()) wc.reload();
@@ -653,6 +729,7 @@ class Browser {
         if (t) {
           t.start = true;
           t.error = null;
+          t.waitTor = false;
           this.layout();
           this.focusAddress();
           this.state();
@@ -726,10 +803,70 @@ class Browser {
           }
         }
         break;
+      // ---------- Tor ----------
+      case 'torNew':
+        // Ctrl+Shift+N: в Tor-браузере новая вкладка, из обычного открывает Tor-браузер.
+        if (this.torOnly) this.newTab(toUrl(a.text, true) || null);
+        else if (this.tor && this.tor.supported()) this.openOther(toUrl(a.text, true) || null);
+        break;
+      case 'other':
+        // Эта же страница в другом браузере: обычный <-> Tor.
+        if (this.torOnly || (this.tor && this.tor.supported())) this.openOther(t && !t.start && isWeb(t.url) ? t.url : null);
+        break;
+      case 'torInstall':
+        if (!this.tor) break;
+        return this.tor.install().then((r) => {
+          if (r && r.upToDate) this.toast(tr('Tor уже последней версии.'));
+          this.torWanted();
+          return true;
+        });
+      case 'torCancel':
+        if (this.tor) this.tor.cancel();
+        break;
+      case 'torStart':
+        if (!this.tor) break;
+        this.torWanted();
+        return this.tor.start().then(() => true);
+      case 'torNewnym':
+        if (!this.tor) break;
+        return this.tor.newIdentity().then(() => {
+          this.toast(tr('Tor сменил выход. Страница открывается заново.'));
+          return true;
+        });
+      case 'torSettings':
+        this.openSettings();
+        break;
       default:
         break;
     }
     return true;
+  }
+
+  // ---------- Tor ----------
+
+  wireTor() {
+    this.tor.on('state', () => this.state());
+    this.tor.on('ready', () => {
+      this.torProxy().then(() => {
+        for (const t of this.tabs) if (t.tor && t.waitTor && t.url) this.navigate(t, t.url);
+      });
+    });
+    this.tor.on('down', () => this.torProxy());
+    this.tor.on('newnym', () => {
+      if (this.torSes) this.torSes.closeAllConnections();
+      const t = this.active;
+      if (t && t.tor && t.view && !t.start) {
+        t.error = null;
+        this.layout();
+        t.view.webContents.reload();
+      }
+    });
+  }
+
+  // Tor нужен, пока открыто окно и в нём есть хоть одна вкладка Tor.
+  torWanted() {
+    if (!this.torOnly) return;
+    this.tor.want('browser', !!this.win && this.tabs.some((t) => t.tor));
   }
 
   // Горячие клавиши. Работают и на странице сайта, и в панели браузера.
@@ -743,6 +880,7 @@ class Browser {
       return true;
     };
     if (ctrl && !i.shift && k === 't') return run({ cmd: 'new' });
+    if (ctrl && i.shift && k === 'n') return run({ cmd: 'torNew' });
     if (ctrl && i.shift && k === 't') {
       const u = this.closed.pop();
       return u ? run({ cmd: 'new', text: u }) : true;
@@ -783,6 +921,8 @@ class Browser {
     };
     if (p.linkURL && isWeb(p.linkURL)) {
       add(tr('Открыть в новой вкладке'), () => this.newTab(p.linkURL, { activate: false, next: true }));
+      if (this.torOnly) add(tr('Открыть в обычном браузере'), () => this.openOther(p.linkURL));
+      else if (this.tor && this.tor.supported()) add(tr('Открыть в Tor-браузере'), () => this.openOther(p.linkURL));
       add(tr('Копировать ссылку'), () => clipboard.writeText(p.linkURL));
       sep();
     }
@@ -803,7 +943,9 @@ class Browser {
     } else if (p.selectionText) {
       const q = p.selectionText.trim().slice(0, 300);
       add(tr('Копировать'), () => wc.copy());
-      add(tr('Искать в Google: ') + (q.length > 30 ? q.slice(0, 30) + '...' : q), () => this.newTab(SEARCH + encodeURIComponent(q)));
+      const label = (q.length > 30 ? q.slice(0, 30) + '...' : q);
+      if (t.tor) add(tr('Искать в DuckDuckGo: ') + label, () => this.newTab(TOR_SEARCH + encodeURIComponent(q)));
+      else add(tr('Искать в Google: ') + label, () => this.newTab(SEARCH + encodeURIComponent(q)));
       sep();
     }
     add(tr('Назад'), () => wc.navigationHistory.goBack(), wc.navigationHistory.canGoBack());
@@ -814,26 +956,33 @@ class Browser {
     Menu.buildFromTemplate(items).popup({ window: this.win });
   }
 
-  registerIpc() {
-    const mine = (e) => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
-    ipcMain.handle('browser:init', (e) => {
-      if (!mine(e)) return { ok: false, error: 'forbidden' };
-      return { ok: true, data: { ...this.themeOf(), state: this.snapshot() } };
-    });
-    ipcMain.handle('browser:cmd', (e, a) => {
-      if (!mine(e) || !a || typeof a.cmd !== 'string') return { ok: false, error: 'forbidden' };
-      try {
-        return { ok: true, data: this.cmd(a) };
-      } catch (err) {
-        return { ok: false, error: err.code || 'error' };
-      }
-    });
-  }
-
   // Тема студии сменилась: перекрасить панель браузера.
   themeChanged() {
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send('browser:theme', this.themeOf());
   }
 }
 
-module.exports = { Browser, toUrl, PARTITION };
+// Каналы панели одни на оба браузера: команду получает тот, чьё окно её прислало.
+const INSTANCES = new Set();
+let ipcReady = false;
+function registerIpc() {
+  if (ipcReady) return;
+  ipcReady = true;
+  const owner = (e) => [...INSTANCES].find((b) => b.win && !b.win.isDestroyed() && e.sender === b.win.webContents);
+  ipcMain.handle('browser:init', (e) => {
+    const b = owner(e);
+    if (!b) return { ok: false, error: 'forbidden' };
+    return { ok: true, data: { ...b.themeOf(), state: b.snapshot() } };
+  });
+  ipcMain.handle('browser:cmd', async (e, a) => {
+    const b = owner(e);
+    if (!b || !a || typeof a.cmd !== 'string') return { ok: false, error: 'forbidden' };
+    try {
+      return { ok: true, data: await b.cmd(a) };
+    } catch (err) {
+      return { ok: false, error: err.code || 'error' };
+    }
+  });
+}
+
+module.exports = { Browser, toUrl, PARTITION, TOR_PARTITION };

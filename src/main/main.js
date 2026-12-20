@@ -28,6 +28,7 @@ const { Runner, schemePrivileges } = require('./runner');
 const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
 const { Browser } = require('./browser');
+const { Tor, parseBridges, MODES: TOR_MODES } = require('./tor');
 const { Materials } = require('./materials');
 const { Core } = require('./core');
 const { RadioCatalog } = require('./radio');
@@ -54,6 +55,8 @@ let updater = null;
 let runner = null;
 let music = null;
 let browser = null;
+let torBrowser = null; // второй браузер: все вкладки через Tor (тот же browser.js, torOnly)
+let tor = null; // Tor для вкладок браузера, скачивается по желанию (tor.js)
 let materials = null;
 let core = null;
 let radio = null;
@@ -150,6 +153,9 @@ const LOOK = {
   callRelayOnly: [isBool, false], // звук только через сервер: проверить мост и coturn
   // Короткие соединения (обход замедления Cloudflare в России, hop.js): auto по проверке.
   callHop: [oneOf('auto', 'on', 'off'), 'auto'],
+  // Tor во встроенном браузере: какие мосты брать (tor.js) и свои строки мостов, по одной в строке.
+  torBridges: [oneOf(...TOR_MODES), 'auto'],
+  torOwn: [(x) => typeof x === 'string' && x.length <= 20000, ''],
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
   lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
@@ -1605,9 +1611,12 @@ function registerIpc() {
     const after = saveSettings(patch);
     if (patch.zoom && win) win.webContents.setZoomFactor(after.zoom / 100);
     if ((patch.theme || patch.appTheme) && browser) browser.themeChanged();
+    if ((patch.theme || patch.appTheme) && torBrowser) torBrowser.themeChanged();
     if (patch.gpuHigh !== undefined && process.platform === 'win32') setWindowsGpuPreference(after.gpuHigh);
     if (patch.helperGlobal !== undefined) helperShortcut();
     if (patch.callHop !== undefined) hopState.setMode(after.callHop);
+    // Мосты tor читает только при запуске: работающий перезапускаем с новыми.
+    if ((patch.torBridges !== undefined || patch.torOwn !== undefined) && tor) tor.restartIfRunning().catch(() => {});
     // Видеокарта и ускорение меняются только при запуске.
     after.restartNeeded = STARTUP.gpuHigh !== after.gpuHigh || STARTUP.gpuAccel !== after.gpuAccel;
     return after;
@@ -1679,8 +1688,40 @@ function registerIpc() {
   handle('app:gpu', () => gpuInfo());
   handle('app:themes', () => EXTRA_THEMES);
   handle('browser:open', (a) => {
-    browser.open(typeof a.url === 'string' && /^https?:\/\//i.test(a.url) ? a.url.slice(0, 2000) : undefined);
+    (a.tor === true ? torBrowser : browser).open(typeof a.url === 'string' && /^https?:\/\//i.test(a.url) ? a.url.slice(0, 2000) : undefined, { blank: true });
     return true;
+  });
+  // Tor: скачать, подключить, мосты. Сами вкладки Tor открывает браузер (browser.js).
+  handle('tor:info', () => tor.info());
+  handle('tor:install', () => tor.install());
+  handle('tor:cancel', () => tor.cancel());
+  handle('tor:remove', () => tor.remove());
+  handle('tor:start', async () => {
+    tor.want('manual', true);
+    return tor.start();
+  });
+  handle('tor:stop', async () => {
+    tor.want('manual', false);
+    await tor.stop();
+    return tor.info();
+  });
+  handle('tor:newnym', () => tor.newIdentity());
+  handle('tor:checkBridges', (a) => {
+    const list = parseBridges(str(a.text, 20000));
+    return { count: list.length };
+  });
+  // Архив, скачанный вручную. Путь знает только main: интерфейс не может подсунуть свой.
+  // Не удалось сверить суммы (tor_unverified): интерфейс спрашивает и зовёт tor:installPicked.
+  let torPicked = '';
+  handle('tor:pickFile', async () => {
+    const r = await dialog.showOpenDialog(win, { title: tr('Архив Tor Expert Bundle'), properties: ['openFile'], filters: [{ name: 'tor-expert-bundle', extensions: ['gz'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    torPicked = r.filePaths[0];
+    return tor.installFile(torPicked, false);
+  });
+  handle('tor:installPicked', () => {
+    if (!torPicked) throw Object.assign(new Error('not_found'), { code: 'not_found' });
+    return tor.installFile(torPicked, true);
   });
   // Список готовых аватарок: assets/avatars/avatars.json (новые добавляются туда и файлом рядом).
   handle('app:avatars', () => {
@@ -1840,11 +1881,37 @@ if (process.argv.includes('--ptt-helper')) {
     });
     materials = new Materials({ client, notify: send, window: () => win });
     core = new Core({ client });
+    tor = new Tor({ config: config.tor, settings: getSettings });
+    tor.on('state', (st) => send('tor:state', st));
+    const torSettings = () => {
+      if (!win) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      send('tor:openSettings', {});
+    };
+    const themeOf = () => ({ theme: getSettings().theme, appTheme: getSettings().appTheme, extra: EXTRA_THEMES });
+    // Музыка встаёт на паузу, пока звук идёт хоть в одном из двух браузеров.
+    const onAudio = () => send('browser:audio', { on: !!((browser && browser.audible) || (torBrowser && torBrowser.audible)) });
+    const studioTiles = config.browser && config.browser.studio;
     browser = new Browser({
       icon: ICON,
-      themeOf: () => ({ theme: getSettings().theme, appTheme: getSettings().appTheme, extra: EXTRA_THEMES }),
-      onAudio: (on) => send('browser:audio', { on }),
-      studio: config.browser && config.browser.studio,
+      tor,
+      openSettings: torSettings,
+      openOther: (url) => torBrowser.open(url, { blank: true }),
+      themeOf,
+      onAudio,
+      studio: studioTiles,
+    });
+    torBrowser = new Browser({
+      icon: ICON,
+      tor,
+      torOnly: true,
+      openSettings: torSettings,
+      openOther: (url) => browser.open(url, { blank: true }),
+      themeOf,
+      onAudio,
+      studio: studioTiles,
     });
     music.setupProtocol();
     registerIpc();
@@ -1862,6 +1929,7 @@ if (process.argv.includes('--ptt-helper')) {
     if (helperTimers) helperTimers.stop();
     pttKey.stop();
     pttAdmin.stop();
+    if (tor) tor.stop();
   });
 
   app.on('window-all-closed', () => {

@@ -11,7 +11,7 @@
   <!-- Полоса вкладок. Кнопки окна справа рисует Windows. -->
   <header class="b-tabs" id="b-tabs">
     <div class="b-tab-list" id="b-tab-list"></div>
-    <button class="b-ibtn b-newtab" id="b-newtab" type="button" title="Новая вкладка (Ctrl+T)"></button>
+    <button class="b-ibtn b-newtab" id="b-newtab" type="button" title="Новая вкладка (Ctrl+T). Правой кнопкой: Tor-браузер (Ctrl+Shift+N)"></button>
   </header>
 
   <!-- Панель адреса -->
@@ -25,12 +25,16 @@
     </form>
     <div class="b-toasts" id="b-toasts"></div>
     <button class="b-zoom" id="b-zoom" type="button" title="Обычный масштаб (Ctrl+0)" hidden></button>
+    <button class="b-ibtn" id="b-tor-new" type="button" title="Другой выход Tor: страница откроется заново по новой цепочке" hidden></button>
+    <button class="b-ibtn" id="b-other" type="button" title="Открыть эту страницу в обычном браузере" hidden></button>
+    <button class="b-tor" id="b-tor" type="button" title="Открыть эту страницу в Tor-браузере (Ctrl+Shift+N: новая вкладка Tor-браузера)"></button>
     <button class="b-ibtn" id="b-mark" type="button" title="Добавить в закладки (Ctrl+D)"></button>
   </div>
 
   <!-- Стартовая страница: закладки и поиск. Сайты открываются поверх неё. -->
   <main class="b-start" id="b-start">
     <div class="b-start-in">
+      <div class="b-torbox" id="b-torbox" hidden></div>
       <form class="b-search" id="b-search-form">
         <input id="b-search" spellcheck="false" autocomplete="off" placeholder="Поиск в Google или адрес сайта">
       </form>
@@ -47,7 +51,20 @@
     <div class="b-error-in">
       <h1 id="b-error-title">Страница не открылась</h1>
       <p class="b-muted" id="b-error-text"></p>
-      <button class="b-btn b-btn-accent" id="b-error-retry" type="button">Повторить</button>
+      <p class="b-muted" id="b-error-tor" hidden>Через Tor сайт иногда не открывается или просит капчу: выход Tor попал в его чёрный список. Помогает другой выход.</p>
+      <div class="b-row">
+        <button class="b-btn b-btn-accent" id="b-error-retry" type="button">Повторить</button>
+        <button class="b-btn" id="b-error-newnym" type="button" hidden>Другой выход Tor</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Вкладка Tor ждёт, пока Tor скачается или подключится -->
+  <main class="b-error b-torwait" id="b-torwait" hidden>
+    <div class="b-error-in">
+      <h1>Открываю через Tor</h1>
+      <p class="b-muted" id="b-torwait-url"></p>
+      <div class="b-torbox" id="b-torwait-box"></div>
     </div>
   </main>
 

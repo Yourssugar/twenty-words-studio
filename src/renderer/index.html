@@ -86,6 +86,7 @@
       <button class="rail-btn" data-view="materials" title="Материалы: видео, музыка, фото по проектам"><span class="ico" data-ico="box"></span><span>Материалы</span></button>
       <button class="rail-btn" data-view="bugs" title="Баг-репорты: нашли ошибку, опишите и приложите скриншоты"><span class="ico" data-ico="bug"></span><span>Баги</span><i class="rail-badge" id="badge-bugs" hidden></i></button>
       <button class="rail-btn rail-act" id="rail-browser" type="button" title="Встроенный браузер: сайт и канал студии, TikTok, YouTube, закладки"><span class="ico" data-ico="globe"></span><span>Браузер</span></button>
+      <button class="rail-btn rail-act" id="rail-torbrowser" type="button" title="Tor-браузер: все вкладки через сеть Tor, для сайтов, которые закрыты или замедлены у провайдера"><span class="ico" id="rail-torbrowser-ico"></span><span>Tor-браузер</span></button>
       <button class="rail-btn rail-act" id="rail-helper" type="button" title="Голосовой помощник: Ctrl+Alt+Пробел" hidden><span class="ico"></span><span>Помощник</span></button>
       <button class="rail-btn" data-view="pictures" id="rail-pictures" type="button" title="Картинки: всё нарисованное и рисование по описанию" hidden><span class="ico"></span><span>Картинки</span></button>
       <button class="rail-btn" data-view="analyst" id="rail-analyst" type="button" title="Аналитик: локальный ИИ для документов" hidden><span class="ico"></span><span>Аналитик</span></button>
@@ -527,6 +528,10 @@
             <h2>Окна и видеокарта</h2>
             <div id="win-settings"></div>
           </div>
+          <div class="card" id="tor-card">
+            <h2>Tor-браузер</h2>
+            <div id="tor-settings"></div>
+          </div>
           <div class="card">
             <h2>Язык и сервер</h2>
             <div class="field">
@@ -612,6 +617,7 @@
   <script src="bugs.js"></script>
   <script src="voice.js"></script>
   <script src="calls.js"></script>
+  <script src="tor.js"></script>
   <script src="helper.js"></script>
   <script src="analyst.js"></script>
   <script src="pictures.js"></script>

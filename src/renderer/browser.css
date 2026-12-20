@@ -147,3 +147,34 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .b-studio-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .b-studio-name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .b-marks { margin-top: 18px; }
+
+/* Tor: вкладки и кнопка в панели адреса. Свой фиолетовый, чтобы вкладку Tor не спутать с обычной. */
+:root { --tor: #a98ad8; }
+.b-tab.is-tor { box-shadow: inset 0 2px 0 var(--tor); }
+.b-tab-tor { width: 14px; height: 14px; flex: none; color: var(--tor); display: grid; place-items: center; }
+.b-tab-tor svg { width: 13px; height: 13px; }
+.b-tab.narrow .b-tab-tor { display: none; }
+.b-tor {
+  height: 26px; min-width: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 7px;
+  border: 1px solid transparent; border-radius: 13px; background: none; color: var(--muted); cursor: pointer; font-size: 12px;
+}
+.b-tor:hover { background: var(--hover); color: var(--text); }
+.b-tor.is-on { color: var(--tor); border-color: color-mix(in srgb, var(--tor) 55%, transparent); padding: 0 10px 0 8px; }
+.b-tor.is-on:hover { border-color: var(--tor); }
+body.tor-tab .b-addr input:focus, body.tor-tab .b-search input:focus { border-color: var(--tor); }
+body.tor-tab .b-bar { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tor) 45%, transparent); }
+.b-torbox { margin-bottom: 26px; padding: 18px 20px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--tor) 45%, var(--line)); background: color-mix(in srgb, var(--panel) 92%, transparent); }
+.b-torbox h2 { margin: 0 0 8px; font-size: 16px; color: var(--tor); }
+.b-torbox p { margin: 0 0 10px; }
+.b-torwait .b-torbox { margin-top: 18px; }
+.b-small { font-size: 12px; }
+.b-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.b-progress { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; margin: 4px 0 10px; }
+.b-progress span { display: block; height: 100%; background: var(--tor); transition: width .3s; }
+.b-error .b-row { margin-top: 4px; }
+/* Tor-браузер: своё окно, фиолетовый вместо цвета темы, чтобы не спутать с обычным */
+body.tor-browser { --accent: var(--tor); --accent-ink: #160d24; }
+body.tor-browser .b-tab.is-tor { box-shadow: none; }
+body.tor-browser .b-tab.is-on { box-shadow: inset 0 2px 0 var(--tor); }
+body.tor-browser .b-tab-tor { display: none; }
+body.tor-browser .b-tabs { background: color-mix(in srgb, var(--strip) 82%, var(--tor)); }

@@ -378,8 +378,22 @@ contextBridge.exposeInMainWorld('studio', {
     folderDelete: (project, name) => call('mat:folderDelete', { project, name }),
     onProgress: on('mat:progress'),
   },
+  tor: {
+    info: () => call('tor:info'),
+    install: () => call('tor:install'),
+    cancel: () => call('tor:cancel'),
+    remove: () => call('tor:remove'),
+    start: () => call('tor:start'),
+    stop: () => call('tor:stop'),
+    newnym: () => call('tor:newnym'),
+    checkBridges: (text) => call('tor:checkBridges', { text }),
+    pickFile: () => call('tor:pickFile'),
+    installPicked: () => call('tor:installPicked'),
+    onState: on('tor:state'),
+    onOpenSettings: on('tor:openSettings'),
+  },
   browser: {
-    open: (url) => call('browser:open', { url }),
+    open: (url, tor) => call('browser:open', { url, tor: tor === true }),
     onAudio: on('browser:audio'),
   },
   win: {

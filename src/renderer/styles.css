@@ -1541,3 +1541,20 @@ html.app-mono .set-tab, html.app-mono .rail-btn, html.app-mono .tb-title { font-
 .call-menu-item:disabled { opacity: .5; cursor: default; }
 .call-menu-empty { padding: 8px; }
 .call-report { margin: 6px 0 0; padding: 8px 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--panel-2); border-radius: 6px; user-select: text; }
+
+/* Tor в настройках (renderer/tor.js) */
+#tor-settings .wrap { flex-wrap: wrap; }
+#tor-settings .tor-status { margin: 6px 0 10px; gap: 12px; }
+.tor-progress { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.tor-progress span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.tor-own { width: 100%; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; resize: vertical; }
+.tor-log pre { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; max-height: 160px; overflow: auto; }
+#tor-settings .field + .field { margin-top: 12px; }
+#tor-settings > .row.gap-s { margin-bottom: 14px; }
+
+/* С Tor-браузером в левой колонке 15 кнопок: на невысоком окне сжимаем отступы, чтобы нижние не уходили за край. */
+@media (max-height: 860px) {
+  .rail { gap: 1px; padding: 8px 0; }
+  .rail-logo { margin-bottom: 6px; }
+  .rail-btn { padding: 5px 2px 4px; gap: 2px; }
+}

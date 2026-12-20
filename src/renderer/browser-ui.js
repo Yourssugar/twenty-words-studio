@@ -29,6 +29,10 @@ const ICO = {
   pen: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>',
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"/></svg>',
+  // луковица Tor: кольца сверху и росток
+  onion: '<svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><circle cx="12" cy="14" r="4.5"/><circle cx="12" cy="14" r="1.5"/><path d="M12 6.5V3M12 4.5l2.5-1.5"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24"><path d="M4 7h4l8 10h4M4 17h4l2-2.5M14 9.5L16 7h4M17 4l3 3-3 3M17 14l3 3-3 3"/></svg>',
 };
 const svg = (name) => {
   const s = h('span', { class: 'b-svg' });
@@ -43,8 +47,69 @@ const B = { state: null, editing: null, adding: false, drag: null };
 const cmd = (a) => window.twb.cmd(a).then((r) => {
   if (r && !r.ok && r.error === 'too_many') toast(tr('Закладок слишком много, удалите лишние.'));
   if (r && !r.ok && r.error === 'bad_url') toast(tr('Адрес не подходит: нужен сайт на http или https.'));
+  if (r && !r.ok && /^(tor_|bad_package|network|download_failed|busy)/.test(r.error || '')) toast(torErr(r.error));
   return r;
 });
+
+// ---------- Tor ----------
+
+const TOR_ERRORS = {
+  tor_unsupported: tr('Tor для этой системы студия не скачивает.'),
+  tor_no_mirror: tr('Ни сайт Tor Project, ни зеркала не открылись. Скачайте архив Tor другим путём и укажите его в Настройках, карточка Tor.'),
+  tor_hash_mismatch: tr('Зеркала дали разные контрольные суммы. Tor не установлен, попробуйте позже.'),
+  bad_package: tr('Скачанный архив не совпал с контрольной суммой Tor Project. Попробуйте ещё раз.'),
+  tor_unpack: tr('Не удалось распаковать Tor.'),
+  tor_not_installed: tr('Tor ещё не скачан.'),
+  tor_no_bridges: tr('Нет мостов: в архиве Tor не нашлось snowflake, а webtunnel получить не удалось. Добавьте свои мосты в Настройках.'),
+  tor_no_own_bridges: tr('Выбран режим "только свои мосты", а список пуст. Добавьте мосты в Настройках.'),
+  tor_exited: tr('Tor неожиданно закрылся.'),
+  tor_failed: tr('Tor не запустился.'),
+  tor_not_ready: tr('Tor ещё подключается.'),
+  network: tr('Нет связи с сайтом Tor Project и зеркалами.'),
+  download_failed: tr('Скачать не получилось. Попробуйте ещё раз.'),
+  busy: tr('Tor уже скачивается.'),
+};
+const torErr = (code) => TOR_ERRORS[code] || tr('Ошибка Tor: ') + code;
+const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + tr(' МБ');
+
+// Состояние Tor и кнопки. Одинаково на стартовой странице вкладки Tor и на экране ожидания.
+function torBox(tor) {
+  const box = h('div', { class: 'b-torbox-in' });
+  const line = (text, cls) => box.append(h('p', { class: cls || '', text }));
+  const row = h('div', { class: 'b-row' });
+  const btn = (text, a, accent) => row.append(h('button', { class: 'b-btn' + (accent ? ' b-btn-accent' : ''), type: 'button', text, onclick: () => cmd(a) }));
+  if (!tor || !tor.supported) {
+    line(TOR_ERRORS.tor_unsupported);
+    return box;
+  }
+  if (tor.job) {
+    if (tor.job.phase === 'download') line(tor.job.total ? tr('Скачиваю Tor: {0} из {1}', mb(tor.job.got), mb(tor.job.total)) : tr('Ищу свежую версию Tor и зеркало...'));
+    else line(tr('Распаковываю Tor...'));
+    btn(tr('Отмена'), { cmd: 'torCancel' });
+  } else if (!tor.installed) {
+    line(tr('Tor не скачан. Это около 25 МБ с сайта Tor Project или его зеркал, один раз. Без него Tor-браузер ничего не откроет.'));
+    btn(tr('Скачать Tor'), { cmd: 'torInstall' }, true);
+    btn(tr('Настройки Tor'), { cmd: 'torSettings' });
+  } else if (tor.phase === 'starting') {
+    const fill = h('span');
+    fill.style.width = Math.max(3, tor.boot) + '%'; // через CSSOM: style="" в разметке запрещает CSP
+    box.append(h('div', { class: 'b-progress' }, fill));
+    line(tr('Подключаюсь к Tor: {0}%', tor.boot) + (tor.bootText ? '. ' + tor.bootText : ''), 'b-muted');
+    line(tr('Через мосты первое подключение занимает от 30 секунд до пары минут.'), 'b-muted');
+  } else if (tor.phase === 'ready') {
+    line(tr('Tor подключён. Сайты в Tor-браузере видят адрес выхода Tor, а не ваш.'));
+  } else if (tor.phase === 'error') {
+    line(torErr(tor.error));
+    if (tor.warns && tor.warns.length) line(tor.warns[tor.warns.length - 1], 'b-muted b-small');
+    btn(tr('Подключить снова'), { cmd: 'torStart' }, true);
+    btn(tr('Мосты и настройки'), { cmd: 'torSettings' });
+  } else {
+    line(tr('Tor выключен.'));
+    btn(tr('Подключить'), { cmd: 'torStart' }, true);
+  }
+  if (row.children.length) box.append(row);
+  return box;
+}
 
 function letter(text, cls) {
   return h('span', { class: cls, text: (String(text || '?').replace(/^www\./, '').trim()[0] || '?').toUpperCase() });
@@ -90,7 +155,7 @@ function renderTabs() {
       } }, svg(t.muted ? 'muted' : 'sound'))
       : null;
     const el = h('div', {
-      class: 'b-tab' + (t.id === s.active ? ' is-on' : '') + (narrow ? ' narrow' : ''),
+      class: 'b-tab' + (t.id === s.active ? ' is-on' : '') + (narrow ? ' narrow' : '') + (t.tor ? ' is-tor' : ''),
       title: t.title + (t.url ? '\n' + t.url : ''),
       draggable: 'true',
       onmousedown: (e) => {
@@ -120,6 +185,7 @@ function renderTabs() {
       },
     },
     ico,
+    t.tor ? h('span', { class: 'b-tab-tor' }, svg('onion')) : null,
     h('span', { class: 'b-tab-title', text: t.title }),
     sound,
     h('button', { class: 'b-tab-x', type: 'button', title: tr('Закрыть (Ctrl+W)'), onmousedown: (e) => e.stopPropagation(), onclick: () => cmd({ cmd: 'close', id: t.id }) }, svg('x')));
@@ -146,12 +212,60 @@ function renderBar() {
   $('b-zoom').hidden = s.zoom === 100 || !!t.start;
   $('b-zoom').textContent = s.zoom + '%';
   $('b-start').hidden = !t.start;
-  $('b-error').hidden = !(t.error && !t.start);
+  $('b-error').hidden = !(t.error && !t.start && !t.waitTor);
   if (t.error && !t.start) {
     $('b-error-title').textContent = t.error.code === 'crash' ? tr('Страница упала') : tr('Страница не открылась');
     $('b-error-text').textContent = (t.error.code === 'crash' ? '' : t.error.desc + '\n') + (t.error.url || '');
   }
-  document.title = t.start ? tr('Браузер') : (t.title || tr('Браузер')) + tr(' · Браузер');
+  renderTor(s, t);
+  const name = s.torOnly ? tr('Tor-браузер') : tr('Браузер');
+  document.title = t.start ? name : (t.title || name) + ' · ' + name;
+}
+
+function renderTor(s, t) {
+  const tor = s.tor;
+  // Обычный браузер: луковица открывает страницу в Tor-браузере. Tor-браузер: состояние Tor
+  // (щелчок ведёт в настройки Tor), а глобус открывает страницу в обычном браузере.
+  const btn = $('b-tor');
+  btn.hidden = !tor || !tor.supported;
+  btn.classList.toggle('is-on', !!s.torOnly);
+  btn.innerHTML = '';
+  btn.append(svg('onion'));
+  if (s.torOnly) {
+    let label = tr('Tor подключён');
+    if (!tor.installed && !tor.job) label = tr('Tor не скачан');
+    else if (tor.job) label = tr('Tor: скачивание');
+    else if (tor.phase === 'starting') label = tr('Tor {0}%', tor.boot);
+    else if (tor.phase === 'error') label = tr('Tor: ошибка');
+    else if (tor.phase === 'off') label = tr('Tor выключен');
+    btn.append(h('span', { text: label }));
+    btn.title = tr('Состояние Tor. Нажмите, чтобы открыть мосты и настройки Tor');
+  } else btn.title = tr('Открыть эту страницу в Tor-браузере (Ctrl+Shift+N: новая вкладка Tor-браузера)');
+  $('b-other').hidden = !s.torOnly;
+  $('b-newtab').title = s.torOnly ? tr('Новая вкладка (Ctrl+T)') : tr('Новая вкладка (Ctrl+T). Правой кнопкой: Tor-браузер (Ctrl+Shift+N)');
+  document.body.classList.toggle('tor-browser', !!s.torOnly);
+  $('b-tor-new').hidden = !(t.tor && tor && tor.phase === 'ready' && !t.start);
+  document.body.classList.toggle('tor-tab', !!t.tor);
+  $('b-error-tor').hidden = !t.tor;
+  $('b-error-newnym').hidden = !(t.tor && tor && tor.phase === 'ready');
+  const ph = t.tor ? tr('Поиск в DuckDuckGo или адрес сайта') : tr('Поиск в Google или адрес сайта');
+  $('b-search').placeholder = ph;
+  $('b-addr').placeholder = ph;
+  const startBox = $('b-torbox');
+  startBox.hidden = !(t.tor && t.start);
+  if (!startBox.hidden) {
+    startBox.innerHTML = '';
+    startBox.append(h('h2', { text: tr('Tor-браузер') }), torBox(tor),
+      h('p', { class: 'b-muted b-small', text: tr('Поиск здесь в DuckDuckGo: Google почти всегда просит у Tor капчу. Видео идёт медленнее обычного, обычно 360-480p. Вкладки Tor ничего не запоминают после закрытия студии.') }));
+  }
+  const wait = $('b-torwait');
+  wait.hidden = !t.waitTor;
+  if (t.waitTor) {
+    $('b-torwait-url').textContent = t.url || '';
+    const box = $('b-torwait-box');
+    box.innerHTML = '';
+    box.append(torBox(tor));
+  }
 }
 
 // ---------- закладки ----------
@@ -282,7 +396,7 @@ function render(s) {
   renderMarks();
 }
 
-for (const [id, ico] of [['b-back', 'back'], ['b-fwd', 'fwd'], ['b-reload', 'reload'], ['b-home', 'home'], ['b-mark', 'star'], ['b-newtab', 'plus']]) setIco($(id), ico);
+for (const [id, ico] of [['b-back', 'back'], ['b-fwd', 'fwd'], ['b-reload', 'reload'], ['b-home', 'home'], ['b-mark', 'star'], ['b-newtab', 'plus'], ['b-tor-new', 'shuffle'], ['b-other', 'globe']]) setIco($(id), ico);
 
 $('b-back').addEventListener('click', () => cmd({ cmd: 'back' }));
 $('b-fwd').addEventListener('click', () => cmd({ cmd: 'fwd' }));
@@ -293,9 +407,17 @@ $('b-reload').addEventListener('click', () => {
 $('b-home').addEventListener('click', () => cmd({ cmd: 'home' }));
 $('b-mark').addEventListener('click', () => cmd({ cmd: 'mark' }));
 $('b-newtab').addEventListener('click', () => cmd({ cmd: 'new' }));
+$('b-newtab').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!(B.state && B.state.torOnly)) cmd({ cmd: 'torNew' });
+});
 $('b-zoom').addEventListener('click', () => cmd({ cmd: 'zoom', dir: 0 }));
 $('b-reset').addEventListener('click', () => cmd({ cmd: 'resetMarks' }));
 $('b-error-retry').addEventListener('click', () => cmd({ cmd: 'reload' }));
+$('b-error-newnym').addEventListener('click', () => cmd({ cmd: 'torNewnym' }));
+$('b-tor-new').addEventListener('click', () => cmd({ cmd: 'torNewnym' }));
+$('b-tor').addEventListener('click', () => cmd({ cmd: B.state && B.state.torOnly ? 'torSettings' : 'other' }));
+$('b-other').addEventListener('click', () => cmd({ cmd: 'other' }));
 $('b-tabs').addEventListener('dblclick', (e) => {
   if (e.target === $('b-tabs') || e.target === $('b-tab-list')) cmd({ cmd: 'new' });
 });
@@ -325,12 +447,15 @@ $('b-addr').addEventListener('keydown', (e) => {
 window.twb.onState(render);
 window.twb.onToast((t) => toast(t.text, t.file));
 window.twb.onTheme(applyBrowserTheme);
-window.twb.onFocus(() => {
+// Состояние новой вкладки приходит чуть позже просьбы о фокусе (его копит таймер 30 мс в browser.js),
+// поэтому ждём его, иначе фокус ушёл бы в адрес прошлой вкладки.
+window.twb.onFocus(() => setTimeout(() => {
   const t = B.state && B.state.tabs.find((x) => x.id === B.state.active);
   const input = t && t.start ? $('b-search') : $('b-addr');
+  if (t && t.start) $('b-addr').value = '';
   input.focus();
   input.select();
-});
+}, 60));
 
 window.twb.init().then((r) => {
   if (!r.ok) return;
