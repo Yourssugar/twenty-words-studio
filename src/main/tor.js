@@ -21,9 +21,8 @@
 // Запуск: tor.exe слушает только 127.0.0.1: SOCKS для сайтов, HTTP CONNECT и управляющий
 // порт с cookie (смена выхода). __OwningControllerProcess: упадёт студия, tor закроется сам.
 //
-// Задел для чата студии: route() отдаёт адреса прокси, fetch() ходит через Tor отдельной
-// сессией. Если однажды закроют и Cloudflare, StudioClient (client.js) можно запустить с
-// fetchImpl и WebSocketImpl, которые идут через эти порты, без переделки самого клиента.
+// Сервер студии через Tor, когда Cloudflare закрыт: serverroute.js и torlink.js, они берут
+// отсюда только SOCKS-порт (ports.socks) и want('server').
 
 const { app, net, session } = require('electron');
 const { EventEmitter } = require('events');
@@ -135,7 +134,7 @@ class Tor extends EventEmitter {
     this.proc = null;
     this.ports = null;
     this.dl = null; // AbortController скачивания
-    this.wants = new Set(); // кому Tor сейчас нужен: 'browser', 'manual'
+    this.wants = new Set(); // кому Tor сейчас нужен: 'browser', 'manual', 'server'
     this.idle = null;
     this.apiSes = null;
     this.stateTimer = null;
@@ -714,7 +713,7 @@ class Tor extends EventEmitter {
     });
   }
 
-  // ---------- задел для чата: свои запросы через Tor ----------
+  // ---------- свои запросы через Tor (мосты от Moat, когда напрямую сайт закрыт) ----------
 
   apiSession() {
     if (!this.apiSes) this.apiSes = session.fromPartition('tw-tor-api');
@@ -722,15 +721,6 @@ class Tor extends EventEmitter {
     return this.apiSes.setProxy({ proxyRules: rules, proxyBypassRules: '<-loopback>' }).then(() => this.apiSes);
   }
 
-  route() {
-    return this.ready ? { socks: `socks5h://127.0.0.1:${this.ports.socks}`, http: `http://127.0.0.1:${this.ports.http}` } : null;
-  }
-
-  async fetch(url, opts) {
-    if (!this.ready) throw err('tor_not_ready');
-    const ses = await this.apiSession();
-    return ses.fetch(url, opts);
-  }
 }
 
 // tar.exe есть в Windows 10 (1803) и новее. Пути с ".." и абсолютные он не пишет.

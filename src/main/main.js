@@ -29,6 +29,7 @@ const { setupUpdater } = require('./updater');
 const { Music, musicPrivileges } = require('./music');
 const { Browser } = require('./browser');
 const { Tor, parseBridges, MODES: TOR_MODES } = require('./tor');
+const { ServerRoute, ROUTE_MODES } = require('./serverroute');
 const { Materials } = require('./materials');
 const { Core } = require('./core');
 const { RadioCatalog } = require('./radio');
@@ -56,7 +57,8 @@ let runner = null;
 let music = null;
 let browser = null;
 let torBrowser = null; // второй браузер: все вкладки через Tor (тот же browser.js, torOnly)
-let tor = null; // Tor для вкладок браузера, скачивается по желанию (tor.js)
+let tor = null; // Tor для Tor-браузера и запасного пути к серверу, скачивается по желанию (tor.js)
+let route = null; // каким путём идти к серверу: напрямую или через Tor (serverroute.js)
 let materials = null;
 let core = null;
 let radio = null;
@@ -153,9 +155,11 @@ const LOOK = {
   callRelayOnly: [isBool, false], // звук только через сервер: проверить мост и coturn
   // Короткие соединения (обход замедления Cloudflare в России, hop.js): auto по проверке.
   callHop: [oneOf('auto', 'on', 'off'), 'auto'],
-  // Tor во встроенном браузере: какие мосты брать (tor.js) и свои строки мостов, по одной в строке.
+  // Tor: какие мосты брать (tor.js) и свои строки мостов, по одной в строке.
   torBridges: [oneOf(...TOR_MODES), 'auto'],
   torOwn: [(x) => typeof x === 'string' && x.length <= 20000, ''],
+  // К серверу через Tor: auto, когда Cloudflare не отвечает; always; off (serverroute.js).
+  serverTor: [oneOf(...ROUTE_MODES), 'auto'],
   gpuHigh: [isBool, true], // мощная видеокарта, если их две
   gpuAccel: [isBool, true], // аппаратное ускорение (выключать только при сбоях)
   lang: [oneOf('auto', 'ru', 'en'), 'ru'], // язык интерфейса: по умолчанию русский, auto по языку Windows; меняется после перезапуска
@@ -422,9 +426,10 @@ function createWindow() {
 
 function setupClient() {
   chatStore = new ChatStore({ dir: app.getPath('userData'), safeStorage });
+  route = new ServerRoute({ tor, mode: () => getSettings().serverTor, base: () => client && client.base });
   client = new StudioClient({
-    fetchImpl: (...a) => fetch(...a),
-    WebSocketImpl: WebSocket,
+    fetchImpl: (url, opts) => route.fetch(url, opts),
+    WebSocketImpl: route.WebSocket,
     tokenStore,
     queueStore: chatStore.queueStore(() => normalizeServerUrl(getSettings().serverUrl)),
     serverUrl: getSettings().serverUrl,
@@ -433,7 +438,8 @@ function setupClient() {
   hopState = new HopState({
     mode: getSettings().callHop,
     onChange: (info) => {
-      client.setHop(info.limit);
+      // Через Tor провайдер видит только соединение с мостом: короткие соединения не нужны.
+      client.setHop(route.via === 'tor' ? 0 : info.limit);
       send('call:hop', info);
     },
   });
@@ -441,8 +447,21 @@ function setupClient() {
     send('chat:status', s);
     if (s === 'online') {
       pumpVoice();
-      hopState.check(client.base, client.token);
+      if (route.via === 'direct') hopState.check(client.base, client.token);
     }
+  });
+  // Сменился путь к серверу: открываем чат заново уже новым путём, очередь сообщений сохраняется.
+  route.on('switch', (via) => {
+    client.setHop(via === 'tor' ? 0 : hopState.budget);
+    routeFiles();
+    if (client.wanted) {
+      client.drop();
+      client.nudge();
+    }
+  });
+  route.on('state', (info) => send('server:route', info));
+  tor.on('ready', () => {
+    if (route.via === 'tor') routeFiles();
   });
   // Чат замёрз раньше, чем его сменили: дальше меняем раньше. Без режима это повод
   // проверить, не режет ли провайдер поток.
@@ -473,12 +492,26 @@ function setupClient() {
     send('chat:event', ev);
   });
   turnBridge = new TurnBridge({
-    WebSocketImpl: WebSocket,
+    WebSocketImpl: route.WebSocket,
     wsUrl: () => client.base.replace(/^http/, 'ws') + '/api/calls/turn',
     token: () => client.token,
-    hop: () => hopState.budget,
+    hop: () => (route.via === 'tor' ? 0 : hopState.budget),
     onFrozen: (rx) => hopState.frozen(rx),
   });
+}
+
+// Картинки и видео Материалов лежат в R2 (тоже Cloudflare): их грузят окно студии и
+// materials.js через сессию по умолчанию. Пока сервер идёт через Tor, туда же и R2,
+// остальное (радио, GitHub) напрямую. Браузеры студии живут в своих сессиях, их это не трогает.
+function routeFiles() {
+  const ses = session.defaultSession;
+  if (route.via === 'tor' && tor.ready) {
+    const pac = `function FindProxyForURL(url, host) {
+  if (dnsDomainIs(host, '.r2.cloudflarestorage.com')) return 'SOCKS5 127.0.0.1:${tor.ports.socks}';
+  return 'DIRECT';
+}`;
+    ses.setProxy({ pacScript: 'data:application/x-ns-proxy-autoconfig;base64,' + Buffer.from(pac).toString('base64') }).catch(() => {});
+  } else ses.setProxy({ mode: 'system' }).catch(() => {});
 }
 
 // ---------- звонки ----------
@@ -1617,6 +1650,7 @@ function registerIpc() {
     if (patch.callHop !== undefined) hopState.setMode(after.callHop);
     // Мосты tor читает только при запуске: работающий перезапускаем с новыми.
     if ((patch.torBridges !== undefined || patch.torOwn !== undefined) && tor) tor.restartIfRunning().catch(() => {});
+    if (patch.serverTor !== undefined && route) route.modeChanged();
     // Видеокарта и ускорение меняются только при запуске.
     after.restartNeeded = STARTUP.gpuHigh !== after.gpuHigh || STARTUP.gpuAccel !== after.gpuAccel;
     return after;
@@ -1706,6 +1740,8 @@ function registerIpc() {
     return tor.info();
   });
   handle('tor:newnym', () => tor.newIdentity());
+  handle('tor:route', () => route.info());
+  handle('tor:routeCheck', () => route.checkNow());
   handle('tor:checkBridges', (a) => {
     const list = parseBridges(str(a.text, 20000));
     return { count: list.length };
@@ -1814,6 +1850,9 @@ if (process.argv.includes('--ptt-helper')) {
       const audioOnly = details && Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio');
       cb(perm === 'media' && audioOnly && !!win && wc === win.webContents);
     });
+    // Tor нужен до чата: через него идёт запасной путь к серверу.
+    tor = new Tor({ config: config.tor, settings: getSettings });
+    tor.on('state', (st) => send('tor:state', st));
     setupClient();
     tools = new Tools({
       root: ROOT,
@@ -1881,8 +1920,6 @@ if (process.argv.includes('--ptt-helper')) {
     });
     materials = new Materials({ client, notify: send, window: () => win });
     core = new Core({ client });
-    tor = new Tor({ config: config.tor, settings: getSettings });
-    tor.on('state', (st) => send('tor:state', st));
     const torSettings = () => {
       if (!win) return;
       if (win.isMinimized()) win.restore();

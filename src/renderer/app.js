@@ -433,6 +433,9 @@ function setStatus(status) {
   const el = $('conn');
   el.dataset.state = status;
   el.querySelector('span').textContent = { online: tr('в сети'), connecting: tr('подключение...'), reconnecting: tr('нет связи, переподключаюсь...'), offline: tr('нет связи') }[status] || status;
+  // S.serverVia ставит tor.js: сервер напрямую недоступен, связь идёт через Tor.
+  if (S.serverVia === 'tor' && status === 'online') el.querySelector('span').textContent = tr('в сети через Tor');
+  el.title = S.serverVia === 'tor' ? tr('Cloudflare сейчас недоступен, чат и файлы идут через Tor. Подробнее: Настройки, Приложение, Tor-браузер.') : '';
 }
 
 // Система сообщила, что сеть вернулась: не ждём паузы переподключения.

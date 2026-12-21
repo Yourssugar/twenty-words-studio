@@ -3,7 +3,7 @@
 // Сам Tor живёт в главном процессе (src/main/tor.js), вкладки через него открывает
 // встроенный браузер. Здесь только состояние и кнопки.
 
-const TORS = { info: null, own: null, busy: false, warnsOpen: false };
+const TORS = { info: null, own: null, busy: false, warnsOpen: false, route: null };
 
 const TOR_ERRORS = {
   tor_unsupported: tr('Tor для этой системы студия не скачивает.'),
@@ -85,7 +85,7 @@ function renderTorSettings() {
   if (!box) return;
   const t = TORS.info;
   box.innerHTML = '';
-  box.append(h('p', { class: 'muted small', text: tr('Второй браузер студии рядом с обычным: все его вкладки идут через сеть Tor, так открываются YouTube и другие сайты, которые у провайдера закрыты или замедлены. Кнопка "Tor-браузер" слева, под "Браузером". Tor скачивается отдельно (около 25 МБ с сайта Tor Project или зеркал) и работает, только пока Tor-браузер открыт. Минусы: медленнее обычного, видео обычно 360-480p, часть сайтов просит капчу или не пускает выходы Tor. Это не Tor Browser от Tor Project: для анонимности тот лучше, здесь задача открыть заблокированное.') }));
+  box.append(h('p', { class: 'muted small', text: tr('Второй браузер студии рядом с обычным: все его вкладки идут через сеть Tor, так открываются YouTube и другие сайты, которые у провайдера закрыты или замедлены. Кнопка "Tor-браузер" слева, под "Браузером". Tor скачивается отдельно (около 25 МБ с сайта Tor Project или зеркал) и работает, только пока нужен: открыт Tor-браузер или сервер студии недоступен напрямую. Минусы: медленнее обычного, видео обычно 360-480p, часть сайтов просит капчу или не пускает выходы Tor. Это не Tor Browser от Tor Project: для анонимности тот лучше, здесь задача открыть заблокированное.') }));
   if (!t) return;
   if (!t.supported) {
     box.append(h('p', { class: 'muted small', text: TOR_ERRORS.tor_unsupported }));
@@ -119,6 +119,8 @@ function renderTorSettings() {
     }, 'btn-danger-ghost');
   }
   box.append(acts);
+
+  box.append(renderServerRoute(t));
 
   // Мосты
   const b = t.bridges;
@@ -165,6 +167,59 @@ function renderTorSettings() {
   }
 }
 
+// Запасной путь к серверу (main/serverroute.js): чат, файлы и звонки через Tor, когда Cloudflare закрыт.
+function renderServerRoute(t) {
+  const r = TORS.route;
+  const wrap = h('div', { class: 'field' }, h('span', { text: tr('Связь с сервером студии через Tor') }));
+  if (!r) return wrap;
+  wrap.append(segOf([['auto', tr('Когда нужно')], ['always', tr('Всегда')], ['off', tr('Никогда')]], r.mode, async (v) => {
+    await saveLook({ serverTor: v });
+    torRouteLoad();
+  }));
+  wrap.append(h('p', { class: 'muted small', text: {
+    auto: tr('Обычно чат, файлы и звонки идут к серверу напрямую через Cloudflare. Если Cloudflare перестал открываться, студия сама переходит на Tor и раз в 3 минуты проверяет, не открылся ли он снова. Через Tor медленнее, звонки идут с большой задержкой.'),
+    always: tr('Всё общение с сервером студии всегда через Tor. Медленнее, звонки с большой задержкой. Нужно, если Cloudflare открывается, но работает с перебоями.'),
+    off: tr('Только напрямую через Cloudflare, даже если он закрыт.'),
+  }[r.mode] }));
+  let now;
+  if (r.via === 'tor') now = tr('Сейчас: через Tor, с {0}.', new Date(r.since).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+  else if (r.waiting) now = tr('Сервер напрямую не отвечает, подключаю Tor: {0}%.', r.boot || 0);
+  else if (r.blocked && !r.torInstalled) now = tr('Сервер напрямую не отвечает. Скачайте Tor выше, и студия подключится через него.');
+  else if (r.blocked) now = tr('Сервер напрямую не отвечает.');
+  else now = tr('Сейчас: напрямую.');
+  wrap.append(h('div', { class: 'row gap-s' },
+    h('span', { class: 'small', text: now }),
+    h('button', { class: 'btn btn-s', type: 'button', text: tr('Проверить сейчас'), disabled: !t || TORS.busy, onclick: async () => {
+      const res = await torRun(studio.tor.routeCheck()).catch(() => null);
+      if (res) toast(res.direct ? tr('Сервер отвечает напрямую.') : tr('Напрямую сервер не отвечает.'));
+      torRouteLoad();
+    } })));
+  return wrap;
+}
+
+function torRouteShow(info) {
+  TORS.route = info;
+  if (typeof S !== 'undefined') {
+    S.serverVia = info && info.via;
+    if (typeof setStatus === 'function' && S.status) setStatus(S.status);
+  }
+}
+
+async function torRouteLoad() {
+  try {
+    torRouteShow(await call(studio.tor.route()));
+  } catch {
+    /* старый main без запасного пути */
+  }
+  renderTorSettings();
+}
+
+studio.tor.onRoute((info) => {
+  torRouteShow(info);
+  if (document.activeElement && document.activeElement.classList.contains('tor-own')) return;
+  renderTorSettings();
+});
+
 studio.tor.onState((info) => {
   TORS.info = info;
   // Пока человек печатает мосты, карточку не перерисовываем: textarea потеряла бы фокус.
@@ -188,4 +243,5 @@ studio.tor.onOpenSettings(() => {
     TORS.own = '';
   }
   torLoad();
+  torRouteLoad();
 })();
